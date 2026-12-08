@@ -1,0 +1,15 @@
+.barcode {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.barcode__bars {
+  height: 56px;
+}
+
+.barcode__code {
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  letter-spacing: 4px;
+  text-align: center;
+}

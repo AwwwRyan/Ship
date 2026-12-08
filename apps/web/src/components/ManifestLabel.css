@@ -1,0 +1,96 @@
+.manifest {
+  background: var(--label);
+  border: var(--rule);
+  container-type: inline-size;
+}
+
+.manifest__strip {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  background: var(--ink);
+  color: var(--label);
+  font-size: var(--text-mono-sm);
+}
+
+.manifest__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.manifest__field {
+  padding: var(--s-4);
+  border-bottom: var(--rule-dashed);
+  display: grid;
+  align-content: start;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.manifest__field:nth-child(even):not(.manifest__field--wide) {
+  border-right: var(--rule-dashed);
+}
+
+.manifest__field--wide {
+  grid-column: 1 / -1;
+}
+
+.manifest__field dt {
+  color: var(--ink-muted);
+  font-size: var(--text-caps);
+}
+
+.manifest__destination {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: var(--text-destination);
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.manifest__domain,
+.manifest__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+.manifest__domain {
+  display: block;
+  margin-top: var(--s-1);
+  font-size: var(--text-mono-sm);
+}
+
+.manifest__departs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.manifest__countdown {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 52px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.manifest__barcode {
+  padding: var(--s-4);
+}
+
+@container (max-width: 380px) {
+  .manifest__fields {
+    grid-template-columns: 1fr;
+  }
+  .manifest__field:nth-child(even):not(.manifest__field--wide) {
+    border-right: 0;
+  }
+  .manifest__countdown {
+    font-size: 40px;
+  }
+}

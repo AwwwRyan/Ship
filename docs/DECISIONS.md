@@ -125,3 +125,14 @@ Decisions made in the design doc where the earlier docs were silent:
 | `@types/node` follows Node 24 (`^24`), not the latest major | Types should match the runtime in `engines` and on the server |
 | typescript-eslint and eslint-plugin-react-hooks added | Approved by Aryan at M1 |
 | Error-copy test reads `docs/SPEC.md` and compares both ways with `packages/shared/src/errors.ts` | The SPEC is the source of truth for copy; the test fails if either side drifts |
+
+## Milestone 2 (2026-12-08)
+
+| Decision | Why |
+|---|---|
+| Fontsource weights imported bare (`@fontsource/archivo/400`) with `declare module '@fontsource/*'` in `apps/web/src/fontsource.d.ts` | TypeScript 6 checks side-effect imports; the `.css` subpath resolves to `400.css.css` through the package's `./*` export |
+| Counter renders only when `totalShipped` is at least 1 | Aryan's call: a zero or missing count shows nothing rather than "0 sites shipped" |
+| How it works is written as frame A's log lines (`fetch AwwwRyan/ship-demo@main … ok`), with `npm run build` instead of the frame's `vite build` | Frame A's direction; `npm run build` is what Ship actually runs for every framework |
+| Tracked-caps tag above the headline and "Use the demo repo" with the demo already filled are kept, though Impeccable flags them | Both are in frame A; DESIGN.md and the frames win over the design tools |
+| Small caps labels are 11px everywhere (DESIGN allows 10–11) | Impeccable's 11px floor; readable on phones |
+| Ship it and Connect GitHub stay inert until M5 and the OAuth milestone | M2 is static; the landing must not be deployed before M5 wires them |

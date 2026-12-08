@@ -30,11 +30,11 @@ Windows; web dev server shows a blank page; API answers `GET /api/status`.
 ## M2: Landing UI (static)
 
 - [x] Aryan runs `/impeccable hooks on` and approves the hook prompt.
-- [ ] Fonts, tokens, base styles from DESIGN.md.
-- [ ] Header, source tabs, repo input + Ship it, "More options", example
+- [x] Fonts, tokens, base styles from DESIGN.md.
+- [x] Header, source tabs, repo input + Ship it, "More options", example
       manifest label, How it works, Limits, counter (static number for now).
-- [ ] Phone layout.
-- [ ] Impeccable audit, emil-design-eng pass on interactions, Unslop pass.
+- [x] Phone layout.
+- [x] Impeccable audit, emil-design-eng pass on interactions, Unslop pass.
 
 
 **Done when:** Playwright screenshots at 1280 and 390 px match frame A's

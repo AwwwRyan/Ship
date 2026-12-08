@@ -1,0 +1,49 @@
+.tabs {
+  display: inline-flex;
+  justify-self: start;
+  border: var(--rule);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs__tab {
+  flex: none;
+  min-height: 44px;
+  padding: var(--s-2) var(--s-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  background: var(--label);
+  transition:
+    background-color var(--t-color) ease,
+    color var(--t-color) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.tabs__tab:active {
+  transform: translateY(1px);
+}
+
+.tabs__tab + .tabs__tab {
+  border-left: var(--rule);
+}
+
+.tabs__tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--label);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tabs__tab[aria-selected='false']:hover {
+    background: var(--concrete);
+  }
+}
+
+/* The ring sits inside the joined segment so neighbours don't clip it. */
+.tabs__tab:focus-visible {
+  outline-offset: -6px;
+}
+
+.tabs__tab[aria-selected='true']:focus-visible {
+  outline-color: var(--label);
+}

@@ -8,6 +8,10 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource/archivo": "^5.3.1",
+    "@fontsource/big-shoulders-display": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/saira-stencil-one": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

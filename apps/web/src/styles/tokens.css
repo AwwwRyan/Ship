@@ -1,0 +1,68 @@
+/* Manifest tokens: DESIGN.md sections 3, 4, 5 and 7. */
+:root {
+  /* yard */
+  --concrete: #d7d4ce;
+  --label: #f2f0eb;
+  --ink: #16161a;
+  --ink-muted: #4a4945;
+  --signal: #e8480f; /* fills only: buttons, stamps, badge */
+  --signal-text: #c2410c; /* orange text on concrete, 24px+ */
+  --signal-text-sm: #9a3412; /* orange text below 24px */
+
+  /* console */
+  --console: #14130f;
+  --console-panel: #0f0e0b;
+  --console-raise: #1c1a15;
+  --console-line: #2e2c25;
+  --console-text: #e8e2d4;
+  --console-body: #c9c3b5;
+  --console-muted: #a39e91;
+  --console-time: #8a8476;
+
+  /* type */
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --font-stencil: 'Saira Stencil One', 'Big Shoulders Display', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-body: 'Archivo', 'Helvetica Neue', sans-serif;
+
+  --text-hero: 96px;
+  --text-h2: 48px;
+  --text-destination: 32px;
+  --text-body: 17px;
+  --text-mono: 14px;
+  --text-mono-sm: 12px;
+  --text-caps: 11px;
+  --tracking-caps: 1.5px;
+
+  /* space: 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-24: 96px;
+
+  --rule: 2px solid var(--ink);
+  --rule-dashed: 1px dashed var(--ink);
+  --page-max: 1240px;
+  --gutter: 48px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --t-press: 120ms;
+  --t-color: 140ms;
+  --t-reveal: 150ms;
+}
+
+@media (max-width: 699px) {
+  :root {
+    --text-hero: 56px;
+    --text-h2: 36px;
+    --text-destination: 28px;
+    --text-body: 16px;
+    --gutter: 20px;
+  }
+}
