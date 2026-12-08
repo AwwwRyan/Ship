@@ -97,6 +97,10 @@
     border-left: 0;
     border-top: var(--rule);
   }
+  /* The demo URL is 278 px of 16 px mono; a smaller inset keeps it whole at 360 px. */
+  .repo__input {
+    padding-inline: var(--s-3);
+  }
   /* 44px tap target on phones without moving the line. */
   .repo__demo {
     padding-block: 13px;

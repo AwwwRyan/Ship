@@ -1258,7 +1258,7 @@ First: the Windows bind-mount spike (section 14), the Q10 image measurement and 
 | `apps/web/src/components/ZipForm.*` | Modify. Submit through `api.ts` (`name` appended before `file`); show refusals |
 | `apps/web/src/pages/Deployment.*` | Create. Layout per Q6; failure with Try again (CUJ 3); departed; not found |
 | `apps/web/src/App.tsx` | Modify. Routes and the transition |
-| `playwright.config.ts` (repo root) | Create. Projects at 1280 and 390 px; `webServer` runs `npm run dev` with `DEV_SERVE_SITES=true`, waiting on `http://localhost:5173` |
+| `playwright.config.ts` (repo root) | Create. Projects at 1280, 390 and 360 px; `webServer` runs `npm run dev` with `DEV_SERVE_SITES=true`, waiting on `http://localhost:5173` |
 | `apps/web/e2e/deploy.spec.ts` | Create. Build the static fixture zip with `makeZip` in `beforeAll`; landing → upload → LIVE → open the `.ship.localhost` site and find the badge; screenshots. Sandbox check (Q1): with Docker running, the vite-react and cra fixtures render under the CSP sandbox headers with no console errors, and the badge shows |
 
 ### M6: Repo URL source and demo repo
@@ -1319,7 +1319,7 @@ raising the cap to 40 (Q8c).
 *   **Unit and route tests**: `npm test`.
 *   **Integration**: part of `npm test`; Docker tests skip with a message
     when Docker isn't running, and must run before M4 and M9 are ticked.
-*   **End to end**: `npm run test:e2e` (Playwright, 1280 and 390 px).
+*   **End to end**: `npm run test:e2e` (Playwright, 1280, 390 and 360 px).
 *   **Static analysis**: `npm run typecheck`, `npm run lint`.
 *   **UI review**: Impeccable, emil-design-eng and Unslop per screen.
 *   **Coverage**: no percentage target; every rule in SPEC 5, 6, 12 and 13

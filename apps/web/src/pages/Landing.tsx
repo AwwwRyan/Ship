@@ -58,7 +58,8 @@ const STEPS: [string, ReactNode, boolean, string][] = [
   ],
   [
     'build',
-    'npm run build (network: none)',
+    // No-break space keeps "(network: none)" together on narrow screens.
+    'npm run build (network: none)',
     true,
     'A second container with the network switched off.',
   ],

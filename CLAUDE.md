@@ -58,7 +58,7 @@ disagree, stop and ask.
 | Impeccable | Layout, typography, spacing, color and anti-pattern rules for every UI change. Run its audit/critique on each screen before calling it done. |
 | emil-design-eng | Motion and interaction: what animates, easing, duration, feel. Follow the motion rules in DESIGN.md. |
 | Unslop | Final pass on each finished screen to catch generic, AI-looking design. |
-| Playwright MCP | Before calling any UI done: screenshot it at 1280 px and 390 px wide, look at the screenshots, fix what's off. |
+| Playwright MCP | Before calling any UI done: screenshot it at 1280, 390 and 360 px wide, look at the screenshots, fix what's off. |
 | context7 | Check current docs for Fastify, Vite, React and better-sqlite3 APIs before using them. |
 | security-guidance | Runs on its own. Its findings block the milestone. Ship executes strangers' code, so treat everything as hostile input. |
 | Figma MCP | Only if Aryan shares a Figma link. |

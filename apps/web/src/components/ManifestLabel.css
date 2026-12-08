@@ -95,3 +95,10 @@
     font-size: 40px;
   }
 }
+
+/* 360 px phones: "Sealed · no network" fits one line at 12 px only with tighter sides. */
+@container (max-width: 330px) {
+  .manifest__field {
+    padding-inline: var(--s-2);
+  }
+}

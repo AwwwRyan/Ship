@@ -66,3 +66,10 @@
     --gutter: 20px;
   }
 }
+
+/* 360 px phones: the manifest label needs every pixel for its two columns. */
+@media (max-width: 379px) {
+  :root {
+    --gutter: 16px;
+  }
+}

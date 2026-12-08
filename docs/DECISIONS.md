@@ -139,3 +139,10 @@ Decisions made in the design doc where the earlier docs were silent:
 | Hero "Gone by tomorrow." is ink on a `--signal` band per line (`box-decoration-break: clone`), not `--signal-text` | Aryan's call after M2; about 4.6:1. The band is a background sized to 0.76em, because a plain inline background fills the font's ascent box and overlaps lines at 0.86 line-height |
 | Manifest label keeps Origin/Branch and Cargo/Build in two columns at narrow widths; values drop to 12px there | Aryan's call; reads as a label, not a list |
 | Example label counts down from 23:59:59 with `Countdown`; frozen under `prefers-reduced-motion` | Aryan's call; shows the 24-hour clock is real |
+
+## After M2 (2026-12-08)
+
+| Decision | Why |
+|---|---|
+| Screenshots are taken at 1280, 390 and 360 px from now on | Aryan's call: 360 px is a common Android width, and the label and repo input were tight there |
+| Under 380 px the page gutter is 16 px; manifest fields in a label under 330 px wide use 8 px side padding; the repo input inset is 12 px on phones | Keeps "Sealed · no network" and the demo URL on one line at 360 px without dropping mono below DESIGN's 12 px floor |

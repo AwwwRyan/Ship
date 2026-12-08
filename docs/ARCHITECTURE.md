@@ -343,5 +343,5 @@ tarball in memory (stream everything), keep the SSE fan-out simple.
   publish; nextjs is refused; a fixture with an infinite loop in its build
   hits the timeout; a fork-bomb fixture is stopped by the pids limit.
 - UI: Playwright runs landing → deploy fixture → live, and checks
-  screenshots at 1280 and 390 px. It also checks that the vite-react and
+  screenshots at 1280, 390 and 360 px. It also checks that the vite-react and
   cra fixtures render, and the badge shows, under the CSP sandbox headers.

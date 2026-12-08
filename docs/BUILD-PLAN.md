@@ -78,7 +78,7 @@ outside a container's mounted folder.
 - [ ] `/d/:id` loads directly; works for departed deployments.
 
 **Done when:** a Playwright test goes landing → upload fixture → watches
-the log → LIVE → opens the site; screenshots at 1280/390 pass the audits.
+the log → LIVE → opens the site; screenshots at 1280/390/360 pass the audits.
 
 ## M6: Repo URL source and demo repo
 
