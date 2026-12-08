@@ -1,0 +1,21 @@
+{
+  "name": "@ship/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/server.js",
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@ship/shared": "*",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.8",
+    "tar": "^8.1.5",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/yauzl": "^3.4.0"
+  }
+}

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { GLOBAL_LIVE_CAP } from '@ship/shared';
+import { loadConfig } from './config.js';
+import { buildServer } from './server.js';
+
+describe('GET /api/status', () => {
+  it('answers with the status shape', async () => {
+    const app = buildServer(loadConfig({}), false);
+    const res = await app.inject({ method: 'GET', url: '/api/status' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      paused: false,
+      queueLength: 0,
+      liveCount: 0,
+      liveCap: GLOBAL_LIVE_CAP,
+      totalShipped: 0,
+    });
+    await app.close();
+  });
+});
+
+describe('loadConfig', () => {
+  it('uses dev defaults outside production', () => {
+    const config = loadConfig({});
+    expect(config.production).toBe(false);
+    expect(config.sitesDomain).toBe('ship.localhost');
+    expect(config.devServeSites).toBe(true);
+  });
+
+  it('names every missing required var in production', () => {
+    expect(() =>
+      loadConfig({ NODE_ENV: 'production', BASE_DOMAIN: 'x' }),
+    ).toThrow(
+      /DATA_DIR, SITES_DIR, BUILDS_DIR, BUILD_MIN_AVAILABLE_MB, APP_ORIGIN/,
+    );
+  });
+
+  it('refuses DEV_SERVE_SITES in production', () => {
+    const env = {
+      NODE_ENV: 'production',
+      DATA_DIR: '/d',
+      SITES_DIR: '/s',
+      BUILDS_DIR: '/b',
+      BASE_DOMAIN: 'ship.example.dev',
+      BUILD_MIN_AVAILABLE_MB: '600',
+      APP_ORIGIN: 'https://ship.example.dev',
+      IP_HASH_SECRET: 'a',
+      SESSION_SECRET: 'b',
+      ADMIN_TOKEN: 'c',
+      GITHUB_TOKEN: 'd',
+    };
+    expect(loadConfig(env).sitesDomain).toBe('ship.example.dev');
+    expect(() => loadConfig({ ...env, DEV_SERVE_SITES: 'true' })).toThrow(
+      'DEV_SERVE_SITES',
+    );
+  });
+});

@@ -16,12 +16,12 @@ M9 runs on Aryan's Windows machine; the server comes in M10.
 
 ## M1: Scaffold
 
-- [ ] npm workspaces: `apps/web`, `apps/api`, `apps/departed`, `packages/shared`.
-- [ ] TypeScript strict, ESLint, Prettier, Vitest; `.gitignore` (node_modules,
+- [x] npm workspaces: `apps/web`, `apps/api`, `apps/departed`, `packages/shared`.
+- [x] TypeScript strict, ESLint, Prettier, Vitest; `.gitignore` (node_modules,
       dist, `.data/`, `.env*`).
-- [ ] `packages/shared`: limit constants, status enum, error codes and
+- [x] `packages/shared`: limit constants, status enum, error codes and
       messages (from SPEC).
-- [ ] Root scripts: `dev`, `build`, `test`, `typecheck`, `lint`. Fill in the
+- [x] Root scripts: `dev`, `build`, `test`, `typecheck`, `lint`. Fill in the
       Commands section of CLAUDE.md.
 
 **Done when:** `npm run typecheck`, `lint`, `test` and `build` all pass on
@@ -87,6 +87,8 @@ the log → LIVE → opens the site; screenshots at 1280/390 pass the audits.
 - [ ] Create the demo repo content (a small Vite + React page that shows it
       was shipped by Ship) in `fixtures/ship-demo/`; Aryan will push it to
       `github.com/AwwwRyan/ship-demo`.
+      The demo site must not use localStorage or cookies, so it works
+      under the sandbox.
 
 **Done when:** deploying `github.com/AwwwRyan/ship-demo` from the landing
 page, with no extra input, ends LIVE in under 2 minutes locally.

@@ -87,4 +87,17 @@ then emil-design-eng for motion.
 
 ## Commands
 
-(Fill in at Milestone 1.)
+Run from the repo root (PowerShell or any shell). Node 24+.
+
+| Command | What it does |
+|---|---|
+| `npm install` | Install all workspaces |
+| `npm run dev` | `tsc -b`, then `tsc -b --watch` + API on :3001 (`node --watch`, loads `.env` if present) + Vite on :5173 (proxies `/api`). Ctrl-C stops all |
+| `npm run typecheck` | `tsc -b` (shared, api) and `tsc --noEmit` for web |
+| `npm run lint` | ESLint over the repo |
+| `npm test` | `tsc -b`, then Vitest (projects: shared, api, web) |
+| `npm run build` | `tsc -b` (api to `apps/api/dist`), then Vite build to `apps/web/dist` |
+| `npm run test:e2e` | Playwright (from M5) |
+| `npm run format` | Prettier, writes changes (docs and `*.md` are ignored) |
+
+Dev URLs: app http://localhost:5173, API http://127.0.0.1:3001/api/status.

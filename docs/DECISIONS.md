@@ -116,3 +116,12 @@ Decisions made in the design doc where the earlier docs were silent:
 | D17 | Boot reconciles `SITES_DIR` with the database | A crash mid-publish can't lose a site or leave one without expiry |
 | D18 | All log rules live in `logbus.ts` with a bounded line buffer | One place for caps; no memory growth from output without newlines |
 | D19 | Linux only: before each build, wait while `MemAvailable` is below `BUILD_MIN_AVAILABLE_MB` (status stays queued, label shows "Waiting for memory", re-check every 5 s). Threshold picked in M4, confirmed in M10 | Added by Aryan: leaves room for the portfolio |
+
+## Milestone 1 (2026-12-08)
+
+| Decision | Why |
+|---|---|
+| TypeScript pinned to `~6.0.3`, not the latest 7.x | typescript-eslint 8.75 supports TypeScript `>=4.8.4 <6.1.0` only; move to 7 when typescript-eslint supports it |
+| `@types/node` follows Node 24 (`^24`), not the latest major | Types should match the runtime in `engines` and on the server |
+| typescript-eslint and eslint-plugin-react-hooks added | Approved by Aryan at M1 |
+| Error-copy test reads `docs/SPEC.md` and compares both ways with `packages/shared/src/errors.ts` | The SPEC is the source of truth for copy; the test fails if either side drifts |

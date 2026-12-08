@@ -1,0 +1,8 @@
+fixtures/**
+**/dist/**
+package-lock.json
+.data/
+docs/
+.claude/
+*.md
+skills-lock.json
