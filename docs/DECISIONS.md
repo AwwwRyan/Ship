@@ -72,3 +72,47 @@ date. Don't reverse one without asking Aryan.
 |---|---|
 | EGM for the design doc and big changes; Ponytail for logic only; Impeccable for layout/type; emil-design-eng for motion; Unslop as the final audit; Playwright for screenshots | Each tool has one job so they don't conflict |
 | taste-skill not used | Overlaps with Impeccable |
+
+## Design doc approval (2026-12-08)
+
+From `docs/design-doc.md` (approved). Answers to its open questions:
+
+| Decision | Why |
+|---|---|
+| Q1: one domain kept (no separate sites domain). Every response on `*.ship.aryansrivastava.dev` sends `Content-Security-Policy: sandbox allow-scripts allow-popups` and `Access-Control-Allow-Origin: *`; dev sends the same | Aryan won't buy a second domain. The sandbox stops site JS reading or setting cookies and submitting forms (closes cookie bombing and cross-site posts); the CORS header lets null-origin pages load their own module scripts, fonts and files. Sites using storage or cookies break, which SPEC 5 states |
+| Q1: Safe Browsing flagging of the shared domain is an accepted risk | Mitigated by blocklist, noindex, 24 h expiry, limits, badge, admin scuttle and Search Console alerts. `SITES_DOMAIN` stays in config so a separate domain remains possible |
+| Q2: repo or GitHub names hitting the reserved or brand list fall back to `site` (zip names are still refused) | No form field on the recruiter path; still blocks phishing-style names |
+| Q3: static sites skip non-allowlisted files and dotfiles with a log line; built output still fails on them. The 500-file limit counts the chosen root folder | Most repo roots have README/LICENSE; a monorepo's site folder shouldn't hit the limit |
+| Q4: `index.html` at root with a `package.json` that has no supported tool is served as static | SPEC 3.3 and 4 disagreed |
+| Q5: redeploy only through `/redeploy` with the manage token, repo and GitHub sources only; zip owners scuttle and ship again | Matching by IP would let colleagues on one network overwrite each other's sites |
+| Q6: build view follows SPEC 8.2 layout with frame D's console styling | SPEC is the authority for screens |
+| Q7: "My deployments" uses frame E's look without the sidebar; `/api/me` returns the person's deployments | Only what SPEC describes |
+| Q8: demo jobs go to the front of the queue; one queued-or-running build per person; global cap raised to 40 after the M10 measurements | Keeps the recruiter path open under abuse |
+| Q9: shared office IPs share limits (accepted) | The live-limit refusal links to existing sites |
+| Q10: build image (Alpine or Debian slim) chosen by measurement at the start of M4, pinned by digest | Native binary gaps in lockfiles; to be measured, not guessed |
+| Q11: new refusal copy approved as written in the design doc, section 8 | |
+| Q12: sandbox flag changes approved: `--pull never`, `--mount`, npm cache in `/work`, 64 MB `/tmp`, uid 10001 with release and cleanup containers | Containers no longer run as a docker-group user |
+
+Decisions made in the design doc where the earlier docs were silent:
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | Origin must equal `APP_ORIGIN` on every non-GET request; bearer admin calls are exempt | Deployed sites are same-site with the app; curl sends no Origin |
+| D2 | Session cookie is `__Host-ship_session` in production | Stops cookie tossing from deployed sites |
+| D3 | Refusals at admission use no build attempt | The attempt limit guards build CPU |
+| D4 | Repo, branch and size are checked with the GitHub API before queueing, cached 5 minutes; the demo repo skips the check | Distinct errors at once; refusals can't drain the token |
+| D5 | Live = `live_at` set and `ended_at` null; queued or building first deploys reserve a slot | Redeploys stay live while building; caps can't be overshot |
+| D6 | Limit checks run again inside the insert transaction | Parallel requests can't both pass |
+| D7 | Badge tag carries `data-expires`; the badge makes no API call | No CORS on the API, no load from site visitors |
+| D8 | No router library | Three routes |
+| D9 | IPv4-mapped addresses normalized; IPv6 grouped by /64 before hashing | Stops address rotation; stops all IPv4 hashing the same |
+| D10 | Fastify logger never logs client IPs | No raw IPs at rest, journald included |
+| D11 | `tsc -b` builds `dist/` for dev and prod; no `tsx`, `dotenv` or `concurrently` | Prod runs `dist/server.js`; Node built-ins cover the rest |
+| D12 | Test zips come from a small zip writer in the tests | No shelling out, no `yazl` |
+| D13 | Demo jobs go to the front of the queue | One slow build can't hold the recruiter |
+| D14 | SSE: 20 open streams per IP, 100 in total; normal rate limit applies | Bounds memory |
+| D15 | Lockfile sources checked on the host before install (npm registry only; no git, file, link or URL specs) | Stops npm being pointed at internal addresses or huge downloads |
+| D16 | Admission refuses when free disk is under 2 GB | Builds never start on a nearly full disk |
+| D17 | Boot reconciles `SITES_DIR` with the database | A crash mid-publish can't lose a site or leave one without expiry |
+| D18 | All log rules live in `logbus.ts` with a bounded line buffer | One place for caps; no memory growth from output without newlines |
+| D19 | Linux only: before each build, wait while `MemAvailable` is below `BUILD_MIN_AVAILABLE_MB` (status stays queued, label shows "Waiting for memory", re-check every 5 s). Threshold picked in M4, confirmed in M10 | Added by Aryan: leaves room for the portfolio |

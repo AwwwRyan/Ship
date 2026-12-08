@@ -33,6 +33,14 @@ SSH: `ssh aryan@3.25.24.180` (key-only). Browser fallback: Lightsail
 3. Create a Cloudflare API token: My Profile → API Tokens → Create Token →
    "Edit zone DNS" template → Zone: `aryansrivastava.dev` only. Keep it in a
    password manager.
+4. Google Search Console: confirm `aryansrivastava.dev` is verified as a
+   **Domain** property (DNS TXT record, so it covers every subdomain) and
+   that email alerts for security issues are on. Ship's sites share the
+   domain with the portfolio; this is how a Safe Browsing flag would be
+   noticed early (design doc R1).
+5. Create the fine-grained `GITHUB_TOKEN` (public repositories, read-only)
+   and write its expiry date here: `GITHUB_TOKEN expires: ____-__-__`.
+   Renew it before then; an expired token makes every repo deploy fail.
 
 ## 3. Protect the portfolio and Caddy from the OOM killer
 
@@ -67,11 +75,45 @@ sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 }
 EOF
 sudo systemctl restart docker
-sudo docker pull node:24-alpine
+sudo docker pull <build image>@sha256:<digest>   # exact reference from apps/api after M4 (node:24-alpine or node:24-bookworm-slim)
 ```
+
+Builds run with `--pull never`, so the image must be pulled here, and pulled
+again whenever the digest in the code changes.
 
 Docker bypasses ufw for **published** ports. Ship never publishes container
 ports (`-p`), so this doesn't open anything.
+
+Block build containers from the cloud metadata address (the main control is
+Ship's lockfile check; this is a second layer). One rule only: wider
+firewall changes on this shared box risk breaking networking for the
+portfolio. Docker rebuilds its chains on restart, so a small unit re-adds
+the rule after Docker starts:
+
+```bash
+sudo tee /etc/systemd/system/docker-block-metadata.service > /dev/null <<'EOF'
+[Unit]
+Description=Block containers from the cloud metadata address
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
+ExecStop=/usr/sbin/iptables -D DOCKER-USER -d 169.254.169.254 -j DROP
+
+[Install]
+WantedBy=docker.service
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now docker-block-metadata
+sudo iptables -L DOCKER-USER -n | grep 169.254.169.254
+# Check: this must time out
+sudo docker run --rm --pull never <build image>@sha256:<digest> \
+  node -e "fetch('http://169.254.169.254/').then(()=>console.log('REACHABLE')).catch(()=>console.log('blocked'))"
+```
 
 ## 5. The `ship` user and folders
 
@@ -84,7 +126,20 @@ sudo chown ship:caddy /srv/ship/sites /srv/ship/app /srv/ship/app/web /srv/ship/
 sudo chmod 711 /srv/ship
 sudo chmod 750 /srv/ship/api /srv/ship/data /srv/ship/builds
 sudo chmod 2750 /srv/ship/sites /srv/ship/app /srv/ship/app/web /srv/ship/app/departed
-id ship   # note uid and gid for BUILD_UID / BUILD_GID
+
+# Build containers run as uid/gid 10001: owns nothing on the host, not in the docker group
+sudo groupadd --system --gid 10001 shipbuild
+sudo useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin shipbuild
+id shipbuild   # expect uid=10001 gid=10001 (BUILD_UID / BUILD_GID)
+
+# BUILDS_DIR on its own 4 GB filesystem, so a runaway build can't fill the root disk
+sudo fallocate -l 4G /srv/ship/builds.img
+sudo mkfs.ext4 -q /srv/ship/builds.img
+echo '/srv/ship/builds.img /srv/ship/builds ext4 loop,nodev,nosuid 0 2' | sudo tee -a /etc/fstab
+sudo mount /srv/ship/builds
+sudo chown ship:ship /srv/ship/builds
+sudo chmod 750 /srv/ship/builds
+df -h /srv/ship/builds   # expect ~3.9G
 ```
 
 Being in the `docker` group is effectively root. That's why the API runs as
@@ -125,13 +180,15 @@ sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-$(date +%F)
 sudo tee -a /etc/caddy/Caddyfile > /dev/null <<'EOF'
 
 ship.aryansrivastava.dev {
-    encode zstd gzip
+    header Content-Security-Policy "frame-ancestors 'none'"
+    header X-Content-Type-Options nosniff
     handle /api/* {
         reverse_proxy localhost:3001 {
             flush_interval -1
         }
     }
     handle {
+        encode zstd gzip
         root * /srv/ship/app/web
         try_files {path} /index.html
         file_server
@@ -143,12 +200,14 @@ ship.aryansrivastava.dev {
         dns cloudflare {env.CF_API_TOKEN}
     }
     header X-Robots-Tag "noindex, nofollow"
+    header Content-Security-Policy "sandbox allow-scripts allow-popups"
+    header Access-Control-Allow-Origin "*"
     root * /srv/ship/sites/{http.request.host.labels.3}
     try_files {path} {path}/ /index.html
     file_server
     handle_errors 404 {
         root * /srv/ship/app/departed
-        rewrite * /index.html
+        try_files {path} /index.html
         file_server
     }
 }
@@ -158,6 +217,19 @@ sudo systemctl reload caddy
 ```
 
 - `flush_interval -1` keeps the build log (SSE) streaming instead of buffered.
+  `encode` sits only in the static `handle`, so it can't buffer the SSE
+  stream. After the first deploy, confirm the log streams line by line.
+- The app block's CSP stops any site from framing Ship (clickjacking
+  Scuttle or Connect GitHub).
+- The sites block's CSP sandbox runs every deployed page with a null
+  origin: no cookies, storage or form submission. This is what stops a
+  deployed site from setting cookies on `aryansrivastava.dev` or posting to
+  Ship's API as the visitor. `Access-Control-Allow-Origin: *` lets those
+  null-origin pages load their own module scripts and fonts.
+- The departed page's assets live under `/_departed/`, so `try_files`
+  serves them and every other path gets `index.html`, with status 404.
+- Check the headers on a deployed site:
+  `curl -sI https://<label>.ship.aryansrivastava.dev | grep -i -E 'content-security|access-control|x-robots'`.
 - `labels.3` is the `<label>` part of `<label>.ship.aryansrivastava.dev`.
 - A missing site folder → 404 → the departed page.
 - If the reload fails, Caddy keeps the old config running. Restore with the
@@ -168,7 +240,9 @@ sudo systemctl reload caddy
 ## 8. The Ship API service
 
 Secrets: `/srv/ship/api/.env` (owner `ship`, mode 600) with every var from
-ARCHITECTURE section 4 (production values; `DEV_SERVE_SITES` unset).
+ARCHITECTURE section 4 (production values; `NODE_ENV=production`;
+`BUILD_UID=10001`, `BUILD_GID=10001`; `BUILD_MIN_AVAILABLE_MB` from the M4
+measurement; `DEV_SERVE_SITES` unset).
 
 `/etc/systemd/system/ship-api.service`:
 ```ini
@@ -221,9 +295,11 @@ container build at the same time won't fit in 1 GB.
 
 ## 10. Housekeeping
 
-Nightly Docker cleanup (keeps the node image):
+Nightly Docker cleanup. Only stopped containers are pruned: the build image
+is pulled by digest and has no tag, and an image prune could treat it as
+dangling and delete it, which would fail every build (`--pull never`).
 ```bash
-echo '17 3 * * * root /usr/bin/docker system prune -f > /dev/null 2>&1' | sudo tee /etc/cron.d/docker-prune > /dev/null
+echo '17 3 * * * root /usr/bin/docker container prune -f > /dev/null 2>&1' | sudo tee /etc/cron.d/docker-prune > /dev/null
 sudo chmod 644 /etc/cron.d/docker-prune
 ```
 
@@ -235,6 +311,20 @@ curl -sI https://aryansrivastava.dev | head -1          # HTTP/2 200
 curl -s https://ship.aryansrivastava.dev/api/status
 ```
 Then deploy the demo repo from the browser and open the site.
+
+Measurements to record here (design doc M10):
+
+- Portfolio p95 response time during a CRA build (pass: under 1 s). Run a
+  CRA fixture build and, at the same time,
+  `for i in $(seq 60); do curl -o /dev/null -s -w '%{time_total}\n' https://aryansrivastava.dev; sleep 1; done | sort -n | sed -n '57p'`.
+  If it fails, set `--memory-swap 768m` in the code and measure again.
+- `MemAvailable` during that build (`grep MemAvailable /proc/meminfo`), to
+  confirm `BUILD_MIN_AVAILABLE_MB`.
+- `ship-api` cgroup peak memory:
+  `cat /sys/fs/cgroup/system.slice/ship-api.service/memory.peak` (target
+  under 200 MB with 40 MB to spare).
+- Then raise the global live-site cap to 40 if memory and disk allow
+  (DECISIONS, Q8).
 
 ## 12. Admin API (curl)
 

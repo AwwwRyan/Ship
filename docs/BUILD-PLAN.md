@@ -6,11 +6,11 @@ M9 runs on Aryan's Windows machine; the server comes in M10.
 
 ## M0: Design doc and review (EGM)
 
-- [ ] Read every doc in `docs/` and the reference frames.
-- [ ] Use EGM to write `docs/design-doc.md`: how you will build what SPEC and
+- [x] Read every doc in `docs/` and the reference frames.
+- [x] Use EGM to write `docs/design-doc.md`: how you will build what SPEC and
       ARCHITECTURE describe, the risks, and anything unclear or contradictory.
-- [ ] Run EGM's goldfish review on it; fix what it finds.
-- [ ] Aryan reads and approves it.
+- [x] Run EGM's goldfish review on it; fix what it finds.
+- [x] Aryan reads and approves it.
 
 **Done when:** Aryan has approved the design doc. No code before this.
 

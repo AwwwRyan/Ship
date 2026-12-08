@@ -62,7 +62,9 @@ ship/
 ├─ packages/
 │  └─ shared/               types, status enum, limit constants, error codes
 └─ fixtures/                tiny test projects: static, vite-react, cra, nextjs,
-                            zip-slip, symlink, node_modules, huge-output
+                            infinite-loop, fork-bomb, huge-output, ship-demo
+                            (zip-slip, symlink, node_modules and size-limit
+                            zips are generated inside the tests)
 ```
 
 ## 4. Configuration (env vars)
@@ -81,8 +83,14 @@ ship/
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | | OAuth for Connect GitHub |
 | `GITHUB_TOKEN` | fine-grained, public read only | Server-side GitHub API calls (5,000 req/h instead of 60) |
 | `ADMIN_TOKEN` | random 32 bytes | Admin API |
-| `BUILD_UID` / `BUILD_GID` | uid/gid of `ship` | Container user (ignored on Windows dev) |
+| `SITES_DOMAIN` | ship.aryansrivastava.dev | Domain sites are served under; defaults to `BASE_DOMAIN` (kept so a separate domain stays possible) |
+| `BUILD_UID` / `BUILD_GID` | 10001 | Container user: owns nothing on the host, not in the `docker` group (ignored on Windows dev) |
+| `BUILD_MIN_AVAILABLE_MB` | set in M4, confirmed in M10 | A build waits while `MemAvailable` is below this (Linux only) |
+| `NODE_ENV` | production | Production mode: `trustProxy`, `__Host-` cookie, required vars |
 | `DEV_SERVE_SITES` | true in dev only | API serves sites by Host header locally |
+
+Dev defaults and which variables are required: `docs/design-doc.md`
+section 13.
 
 All limits from SPEC.md live as constants in `packages/shared` (one place to
 change them).
@@ -93,7 +101,6 @@ change them).
 CREATE TABLE deployments (
   id               TEXT PRIMARY KEY,        -- 4-char id, unique
   label            TEXT NOT NULL UNIQUE,    -- <project>-<id>
-  project_key      TEXT NOT NULL,           -- identity + source, for redeploys
   source_type      TEXT NOT NULL,           -- repo | github | zip
   source_ref       TEXT NOT NULL,           -- owner/repo@branch:/root or zip name
   framework        TEXT,                    -- static | vite | cra
@@ -137,18 +144,31 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 Records of departed, scuttled and failed deployments (and their logs) are
 purged 7 days after `ended_at`.
 
+A deployment is **live** (counts against limits, is served) when `live_at`
+is set and `ended_at` is null, not when `status = 'live'`: during a
+redeploy `status` shows build steps while the old site is still served.
+Queued or building first deploys also hold a slot. `build_attempts` rows
+are purged after 24 hours. `settings` is seeded with `paused=0` and
+`total_shipped=0`. Lifecycle details: `docs/design-doc.md`.
+
 ## 6. API
 
-All JSON. Errors: `{ "error": { "code": "QUEUE_FULL", "message": "…" } }`
-using the exact messages in SPEC.md section 12.
+All JSON. Errors: `{ "error": { "code": "QUEUE_FULL", "message": "…",
+"details": { … } } }` using the exact messages in SPEC.md section 12;
+`details` only where SPEC asks for data (live-limit sites, next expiry,
+attempt reset time). The full code / HTTP status table and response shapes
+are in `docs/design-doc.md` section 8.
+
+Every non-GET request must carry `Origin: <APP_ORIGIN>`, except admin
+calls with a valid bearer token.
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/status` | paused flag, queue length, live count, cap, total shipped |
-| GET | `/api/me` | identity (anonymous or GitHub login), live count, attempts left, reset time |
+| GET | `/api/me` | identity (anonymous or GitHub login), live count, attempts left, reset time, the person's live and last-7-days deployments |
 | POST | `/api/deployments` | body `{ source: { type: "repo", url, branch?, root? } }` or `{ type: "github", repo, branch?, root? }`. Returns `{ id, label, manageToken, status }` |
-| POST | `/api/deployments/upload` | multipart: `file` (zip), `name`. Same response |
-| POST | `/api/deployments/:id/redeploy` | needs manage token |
+| POST | `/api/deployments/upload` | multipart: `name` first, then `file` (zip). Same response |
+| POST | `/api/deployments/:id/redeploy` | Header `X-Manage-Token`, no body. Live repo/GitHub deployments only; zips get `REDEPLOY_ZIP` |
 | GET | `/api/deployments/:id` | public view of one deployment (no hashes, no IPs) |
 | GET | `/api/deployments/:id/events` | Server-Sent Events: backlog of log lines, then live lines, status changes, done |
 | DELETE | `/api/deployments/:id` | Scuttle. Header `X-Manage-Token` |
@@ -160,7 +180,8 @@ using the exact messages in SPEC.md section 12.
 | DELETE | `/api/admin/deployments/:id` | |
 
 Plus `@fastify/rate-limit`: 60 requests/min per IP across the API, 10/min on
-`POST /api/deployments*`.
+`POST /api/deployments*`. SSE: at most 20 open streams per IP and 100 in
+total.
 
 **Client IP:** in production Caddy sets `X-Forwarded-For`. Fastify uses
 `trustProxy: '127.0.0.1'` so only Caddy's header is trusted. Store
@@ -173,44 +194,60 @@ One deployment at a time, from the in-process queue. The whole run (steps
 ship-build-<id>`, status `failed`, code `TIMEOUT`.
 
 **1. Admit** (inside the POST request, before queueing)
-- Paused? Global cap reached? Person's live sites ≥ 3 (unless redeploy)?
-  Attempts in last 24 h ≥ 10? Queue ≥ 5 waiting? Refuse with the matching
-  error.
-- Validate the source, make the label, insert the deployment `queued`,
-  record a build attempt.
+- Paused? Free disk under 2 GB? Global cap reached? Person's live or
+  reserved sites ≥ 3 (unless redeploy)? Attempts in last 24 h ≥ 10? A build
+  already in flight for this person? Queue ≥ 5 waiting? Refuse with the
+  matching error.
+- Validate the source (GitHub API lookups for repo, branch and size,
+  cached 5 minutes; zip central directory only), make the label.
+- In one synchronous transaction: run the limit checks again, insert the
+  deployment `queued`, record a build attempt. Refusals use no attempt.
+- Demo repo jobs go to the front of the queue.
+- Before a job starts (Linux only), wait while `MemAvailable` is below
+  `BUILD_MIN_AVAILABLE_MB`; the job stays `queued`.
 
 **2. Fetch** into `BUILDS_DIR/<id>/src/`
 - Repo: `GET https://api.github.com/repos/{owner}/{repo}/tarball/{ref}` with
-  `GITHUB_TOKEN`, streamed through node-tar.
-- Zip: yauzl, streaming.
+  `GITHUB_TOKEN`, streamed through node-tar; at most 100 MB downloaded;
+  only entries under the root folder are extracted.
+- Zip: yauzl, streaming, from the uploaded file in `BUILDS_DIR/<id>/`.
 - During extraction, for every entry: resolve its path and refuse anything
   outside the target (zip-slip), refuse symlinks and hard links, refuse any
   `node_modules/` path, count files (max 500) and bytes (max 50 MB
   uncompressed). Stop at the first breach.
 - Apply the root folder; check it exists.
 
-**3. Detect** (SPEC section 4). Reading package.json happens on the host as
-data only (`JSON.parse`), never `require`.
+**3. Detect** (SPEC section 4). Reading package.json and package-lock.json
+happens on the host as data only (`JSON.parse`), never `require`. The
+lockfile source check (SPEC 4) runs here, before any container.
 
-**4. Install** (Vite / CRA only), container 1, with network:
+**4. Install** (Vite / CRA only), container 1, with network. Before it,
+the API makes the extracted folders `0777` and files `0644` so uid 10001
+can write:
 
 ```
-docker run --rm --name ship-build-<id>
+docker run --rm --name ship-build-<id> --pull never
   --network bridge
   --memory 512m --memory-swap 1536m --cpus 1 --pids-limit 256
   --cap-drop ALL --security-opt no-new-privileges
-  --read-only --tmpfs /tmp:rw,size=256m
+  --read-only --tmpfs /tmp:rw,size=64m
   --user <BUILD_UID>:<BUILD_GID>
-  -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e npm_config_update_notifier=false
-  -v <BUILDS_DIR>/<id>/src:/work
+  -e HOME=/tmp -e npm_config_cache=/work/.npm-cache -e npm_config_update_notifier=false
+  --mount type=bind,source=<BUILDS_DIR>/<id>/src,target=/work
   -w /work
-  node:24-alpine
+  <build image>@sha256:<digest>
   npm ci --ignore-scripts --no-audit --no-fund
 ```
-(`npm install --ignore-scripts …` when there is no lockfile.)
+(`npm install --ignore-scripts …` when there is no lockfile.) The build
+image is `node:24-alpine` or `node:24-bookworm-slim`, chosen by measurement
+at the start of M4 and pinned by digest. `tmpfs` counts against the
+container's memory, so the npm cache lives in `/work`.
 
 **5. Build**, container 2, **no network**: same flags but `--network none`
 and the command `npm run build`.
+
+**5b. Release**, container 3, no network: `chmod -R a+rX /work/<dist|build>`,
+so the API (user `ship`) can read output written by uid 10001.
 
 Notes:
 - `--ignore-scripts` blocks install scripts, which shuts the most common
@@ -219,42 +256,55 @@ Notes:
 - Never mount the Docker socket, any host folder other than this build's
   `src/`, or any env var with a secret into a container.
 - Stream each container's stdout and stderr line by line into the log
-  (strip ANSI, cap line length, cap line count).
+  (strip ANSI, cap line length with a bounded buffer, cap line count, keep
+  draining after the cap).
+- On timeout: kill the docker CLI child, `docker rm -f ship-build-<id>`,
+  and wait until the container is gone before cleanup or the next job.
 - Non-zero exit → `failed` with code `BUILD_FAILED` and the step name.
 
 **6. Validate output** (`dist/`, `build/` or the root for static sites)
 - Exists and has `index.html`.
-- Max 200 files, max 20 MB, extensions on the SPEC section 13 allowlist, no
-  symlinks.
+- Walked with `lstat`; only regular files and folders.
+- Max 200 files, max 20 MB, extensions on the SPEC section 13 allowlist
+  (static sites skip other files instead of failing), no symlinks.
 
 **7. Inject badge** into every `.html` file: insert
-`<script src="https://ship.aryansrivastava.dev/badge.js" data-ship="<id>" defer></script>`
-right before `</body>` (or append it if there is no `</body>`).
+`<script src="<APP_ORIGIN>/badge.js" data-ship="<id>" data-expires="<ms>" defer></script>`
+right before the last `</body>` (or append it if there is no `</body>`).
 
 **8. Publish atomically**
 - Copy the output to `SITES_DIR/.incoming-<id>/`, then rename it to
   `SITES_DIR/<label>/`.
+- Before the swap, re-read the row: if it was scuttled or has expired,
+  discard the new build.
 - Redeploy: rename the old folder to `.old-<id>-<ts>`, rename the new one
-  into place, delete the old one. If anything fails, the old version stays.
+  into place, delete the old one. If anything fails, the old version stays
+  and `status` returns to `live` with the error recorded.
 - Files: `0640`, folders `0750`, group `caddy` (prod). The `sites/` folder
   has setgid so the group is inherited.
 - Status `live`; set `live_at` and `expires_at = live_at + 24 h` (only if not
   already set: redeploys keep the original expiry). Increment
   `total_shipped` (not on redeploys).
 
-**9. Clean up**: delete `BUILDS_DIR/<id>/` whatever the outcome (in a
-`finally`).
+**9. Clean up**, whatever the outcome (in a `finally`): if a container step
+ran, a cleanup container (no network) runs `find /work -mindepth 1 -delete`
+as uid 10001; then delete `BUILDS_DIR/<id>/`. The next job starts only
+after this.
 
 ### On API restart
 - Anything `queued`, `fetching`, `installing`, `building` or `publishing` is
-  marked `failed` (code `INTERRUPTED`). Kill any leftover `ship-build-*`
-  containers. Empty `BUILDS_DIR`.
+  marked `failed` (code `INTERRUPTED`); a redeploy returns to `live`
+  instead. Reconcile `SITES_DIR` with the database (restore a missing
+  label folder from `.old-*`; delete folders with no live row). Remove any
+  leftover `ship-build-*` containers. Empty `BUILDS_DIR`.
 
 ### Expiry job (every 5 minutes, in the API process)
 - `live` with `expires_at < now` → delete `SITES_DIR/<label>/`, status
   `departed`, set `ended_at`.
-- Delete leftover `.incoming-*` / `.old-*` folders older than 10 minutes.
-- Purge records and logs 7 days after `ended_at`.
+- Delete leftover `.incoming-*` / `.old-*` folders older than 10 minutes,
+  and `BUILDS_DIR` folders older than 10 minutes that no job owns.
+- Purge records and logs 7 days after `ended_at`; build attempts after
+  24 hours.
 
 ## 8. Memory budget (production, 1 GB server)
 
@@ -274,10 +324,12 @@ tarball in memory (stream everything), keep the SSE fan-out simple.
 - `apps/web` on Vite's dev server (5173), proxying `/api` to the API on 3001.
 - `DEV_SERVE_SITES=true`: the API also serves `SITES_DIR/<label>/` for
   requests whose Host is `<label>.ship.localhost:3001`. Chrome and Edge
-  resolve `*.localhost` to 127.0.0.1 without any DNS setup. Never enabled in
-  production; Caddy does this there.
+  resolve `*.localhost` to 127.0.0.1 without any DNS setup. It sends the
+  same site headers as production (`X-Robots-Tag`, the CSP sandbox,
+  `Access-Control-Allow-Origin: *`). Never enabled in production; Caddy
+  does this there.
 - `--user` is skipped on Windows (Docker Desktop maps ownership). Paths
-  passed to `-v` must be absolute.
+  passed to `--mount` must be absolute.
 - All data folders under `./.data/` in dev (gitignored).
 
 ## 10. Testing
@@ -291,4 +343,5 @@ tarball in memory (stream everything), keep the SSE fan-out simple.
   publish; nextjs is refused; a fixture with an infinite loop in its build
   hits the timeout; a fork-bomb fixture is stopped by the pids limit.
 - UI: Playwright runs landing → deploy fixture → live, and checks
-  screenshots at 1280 and 390 px.
+  screenshots at 1280 and 390 px. It also checks that the vite-react and
+  cra fixtures render, and the badge shows, under the CSP sandbox headers.
