@@ -136,3 +136,6 @@ Decisions made in the design doc where the earlier docs were silent:
 | Tracked-caps tag above the headline and "Use the demo repo" with the demo already filled are kept, though Impeccable flags them | Both are in frame A; DESIGN.md and the frames win over the design tools |
 | Small caps labels are 11px everywhere (DESIGN allows 10–11) | Impeccable's 11px floor; readable on phones |
 | Ship it and Connect GitHub stay inert until M5 and the OAuth milestone | M2 is static; the landing must not be deployed before M5 wires them |
+| Hero "Gone by tomorrow." is ink on a `--signal` band per line (`box-decoration-break: clone`), not `--signal-text` | Aryan's call after M2; about 4.6:1. The band is a background sized to 0.76em, because a plain inline background fills the font's ascent box and overlaps lines at 0.86 line-height |
+| Manifest label keeps Origin/Branch and Cargo/Build in two columns at narrow widths; values drop to 12px there | Aryan's call; reads as a label, not a list |
+| Example label counts down from 23:59:59 with `Countdown`; frozen under `prefers-reduced-motion` | Aryan's call; shows the 24-hour clock is real |

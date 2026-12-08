@@ -56,8 +56,10 @@ in them (times, counts, repo names) is placeholder.
 
 Contrast rules (checked against WCAG AA):
 - Ink on concrete, label or signal: passes.
-- `--signal` as **text on concrete fails** (about 2.7:1), so the frames' orange
-  headline line must use `--signal-text`. `--signal` is for fills: buttons,
+- `--signal` as **text on concrete fails** (about 2.7:1). The hero's last line
+  ("Gone by tomorrow.") is ink on a `--signal` band per line (about 4.6:1), not
+  orange text. `--signal-text` is kept for orange text that has to be orange
+  (the LIVE stamp). `--signal` is for fills: the hero band, buttons,
   stamps, the badge, the orange ticket.
 - Ink on signal (the Ship it button): about 4.6:1, passes.
 - Signal text on the console: about 4.9:1, passes.

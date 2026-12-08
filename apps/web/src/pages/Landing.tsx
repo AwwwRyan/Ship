@@ -24,6 +24,9 @@ import { ZipForm } from '../components/ZipForm';
 import './Landing.css';
 
 const HOURS = SITE_LIFETIME_MS / 3_600_000;
+// The example label counts down from 23:59:59; a frozen clock under reduced motion.
+const EXAMPLE_MS = SITE_LIFETIME_MS - 1000;
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Section 5 limits in plain words; numbers come from @ship/shared.
 const LIMITS: [string, string][] = [
@@ -92,6 +95,8 @@ function useShippedCount() {
 export function Landing() {
   const [source, setSource] = useState<Source>('repo');
   const shipped = useShippedCount();
+  // +999 so the first second reads 23:59:59, not 23:59:58.
+  const [exampleExpires] = useState(() => Date.now() + EXAMPLE_MS + 999);
   // shortcut: submitting does nothing until M5 wires POST /api/deployments.
   const notYet = () => {};
 
@@ -166,7 +171,11 @@ export function Landing() {
               build="Sealed · no network"
               status="live"
               departs={
-                <Countdown frozenMs={(23 * 3600 + 14 * 60 + 8) * 1000} />
+                REDUCED_MOTION ? (
+                  <Countdown frozenMs={EXAMPLE_MS} />
+                ) : (
+                  <Countdown expiresAt={exampleExpires} />
+                )
               }
             />
           </div>

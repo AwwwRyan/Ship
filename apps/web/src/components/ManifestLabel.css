@@ -83,12 +83,13 @@
   padding: var(--s-4);
 }
 
+/* Narrow: fields stay in two columns (only the destination spans); values step down a size to fit. */
 @container (max-width: 380px) {
-  .manifest__fields {
-    grid-template-columns: 1fr;
+  .manifest__field {
+    padding: var(--s-3);
   }
-  .manifest__field:nth-child(even):not(.manifest__field--wide) {
-    border-right: 0;
+  .manifest__value {
+    font-size: var(--text-mono-sm);
   }
   .manifest__countdown {
     font-size: 40px;

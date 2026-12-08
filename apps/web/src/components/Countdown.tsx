@@ -9,7 +9,7 @@ export function formatHms(ms: number): string {
 }
 
 type Props =
-  /** A fixed value that never ticks (the landing's example label). */
+  /** A fixed value that never ticks (the example label under reduced motion). */
   | { frozenMs: number }
   /** `clockOffset` = serverNow − Date.now() from the last response, so a wrong browser clock doesn't skew it. */
   | { expiresAt: number; clockOffset?: number };

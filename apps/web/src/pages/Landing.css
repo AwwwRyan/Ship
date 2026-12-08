@@ -41,8 +41,17 @@
   display: block;
 }
 
-.hero__title-signal {
-  color: var(--signal-text);
+/* Ink on a signal band per line (about 4.6:1). A plain background would fill the
+   font's full ascent box and overlap the lines at 0.86 line-height, so the band is
+   sized to the caps; clone repeats it and the padding on each wrapped line. */
+.hero__title > .hero__title-signal {
+  display: inline;
+  background: linear-gradient(var(--signal), var(--signal)) 0 50% / 100% 0.76em
+    no-repeat;
+  color: var(--ink);
+  padding-inline: 0.08em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .hero__lede {
