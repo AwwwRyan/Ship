@@ -42,14 +42,14 @@ direction, pass Impeccable/Unslop audits, and keyboard-only use works.
 
 ## M3: API core and plain static deploys
 
-- [ ] SQLite + migrations; deployments, build_attempts, build_logs, settings.
-- [ ] Label rules, reserved and blocked names (with unit tests).
-- [ ] Identity: IP hash, limits (live, attempts, global, queue).
-- [ ] Zip upload with safe streaming extraction; every bad fixture refused.
-- [ ] Plain static deploy (no build): validate output, inject badge, publish
+- [x] SQLite + migrations; deployments, build_attempts, build_logs, settings.
+- [x] Label rules, reserved and blocked names (with unit tests).
+- [x] Identity: IP hash, limits (live, attempts, global, queue).
+- [x] Zip upload with safe streaming extraction; every bad fixture refused.
+- [x] Plain static deploy (no build): validate output, inject badge, publish
       atomically. Queue with concurrency 1.
-- [ ] `DEV_SERVE_SITES`: open `http://<label>.ship.localhost:3001`.
-- [ ] Manage token + scuttle endpoint.
+- [x] `DEV_SERVE_SITES`: open `http://<label>.ship.localhost:3001`.
+- [x] Manage token + scuttle endpoint.
 
 **Done when:** uploading the `static` fixture zip produces a live site at
 its `.ship.localhost` URL with the badge, the 4th live site is refused, all

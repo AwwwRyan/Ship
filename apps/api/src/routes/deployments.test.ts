@@ -1,0 +1,381 @@
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CreateDeploymentResponse, ErrorBody, PublicDeployment, StatusResponse, MeResponse } from '@ship/shared';
+import { makeZip, type ZipEntry } from '../test/makeZip.js';
+import { APP_ORIGIN, fixtureEntries, multipart, testServer } from '../test/server.js';
+
+let server: Awaited<ReturnType<typeof testServer>>;
+let ipCount = 0;
+const freshIp = () => `10.0.${Math.floor(++ipCount / 250)}.${ipCount % 250}`;
+
+beforeAll(async () => {
+  server = await testServer({ adminToken: 'admin-secret' });
+});
+afterAll(() => server.close());
+
+const staticZip = () => makeZip(fixtureEntries('static'));
+
+function upload(zip: Buffer, opts: { name?: string; ip?: string; headers?: Record<string, string> } = {}) {
+  const body = multipart([
+    { name: 'name', value: opts.name ?? 'static-fixture' },
+    { name: 'file', filename: 'static.zip', data: zip },
+  ]);
+  return server.app.inject({
+    method: 'POST',
+    url: '/api/deployments/upload',
+    remoteAddress: opts.ip ?? freshIp(),
+    payload: body.payload,
+    headers: { ...body.headers, origin: APP_ORIGIN, ...opts.headers },
+  });
+}
+
+const get = <T>(url: string, ip?: string) =>
+  server.app.inject({ method: 'GET', url, remoteAddress: ip ?? freshIp() }).then((r) => r.json() as T);
+
+async function settle(id: string): Promise<PublicDeployment> {
+  for (let i = 0; i < 500; i++) {
+    const d = await get<PublicDeployment>(`/api/deployments/${id}`);
+    // Status goes live before the run's cleanup ends; wait for the queue to let go of the job too.
+    const busy = ['queued', 'fetching', 'publishing'].includes(d.status) || server.app.ship.queue.running === id;
+    if (!busy) return d;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`deployment ${id} never settled`);
+}
+
+async function shipStatic(ip = freshIp()) {
+  const res = await upload(staticZip(), { ip });
+  expect(res.statusCode, res.body).toBe(201);
+  const created = res.json<CreateDeploymentResponse>();
+  return { created, deployment: await settle(created.id), ip };
+}
+
+const site = (label: string, path = '/') =>
+  server.app.inject({ method: 'GET', url: path, headers: { host: `${label}.ship.localhost:3001` } });
+
+const buildsEmpty = () => expect(readdirSync(server.config.buildsDir)).toEqual([]);
+const errorOf = (res: { json: () => unknown }) => (res.json() as ErrorBody).error;
+
+describe('static zip deploy (M3 done-when)', () => {
+  it('goes live at its .ship.localhost URL with the badge and sandbox headers', async () => {
+    const { created, deployment } = await shipStatic();
+    expect(created).toMatchObject({ status: 'queued', label: expect.stringMatching(/^static-fixture-[a-z2-9]{4}$/) });
+    expect(created.manageToken).toMatch(/^[\w-]{43}$/);
+    expect(deployment).toMatchObject({
+      status: 'live',
+      framework: 'static',
+      origin: 'static.zip',
+      url: `http://${created.label}.ship.localhost:3001`,
+      error: null,
+    });
+    expect(deployment.expiresAt! - deployment.liveAt!).toBe(24 * 60 * 60 * 1000);
+
+    const page = await site(created.label);
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(page.headers['content-security-policy']).toBe('sandbox allow-scripts allow-popups');
+    expect(page.headers['access-control-allow-origin']).toBe('*');
+    expect(page.headers['x-robots-tag']).toBe('noindex, nofollow');
+    expect(page.body).toContain(
+      `<script src="${APP_ORIGIN}/badge.js" data-ship="${created.id}" data-expires="${deployment.expiresAt}" defer></script></body>`,
+    );
+
+    const css = await site(created.label, '/style.css');
+    expect(css.headers['content-type']).toBe('text/css; charset=utf-8');
+    expect(css.body).toContain('max-width: 40rem');
+
+    // README.md and .gitignore were skipped (Q3); the path falls back to index.html like Caddy's try_files.
+    expect(readdirSync(join(server.config.sitesDir, created.label)).sort()).toEqual(['index.html', 'style.css']);
+    expect((await site(created.label, '/README.md')).body).toContain('<h1>Static fixture</h1>');
+    buildsEmpty();
+
+    const status = await get<StatusResponse>('/api/status');
+    expect(status.totalShipped).toBeGreaterThanOrEqual(1);
+  });
+
+  it('refuses the 4th live site and links to the 3 live ones', async () => {
+    const ip = freshIp();
+    const live = [];
+    for (let i = 0; i < 3; i++) live.push((await shipStatic(ip)).created);
+    const res = await upload(staticZip(), { ip });
+    expect(res.statusCode).toBe(429);
+    expect(errorOf(res)).toEqual({
+      code: 'LIVE_LIMIT',
+      message: 'You have 3 sites live. Scuttle one or wait for one to depart.',
+      details: { deployments: live.map(({ id, label }) => ({ id, label })) },
+    });
+    buildsEmpty();
+
+    const me = await get<MeResponse>('/api/me', ip);
+    expect(me.liveCount).toBe(3);
+    expect(me.attemptsLeft).toBe(7);
+    expect(me.deployments.map((d) => d.id).sort()).toEqual(live.map((d) => d.id).sort());
+  });
+
+  it('refuses a second build while the first is in flight', async () => {
+    const ip = freshIp();
+    const first = await upload(staticZip(), { ip });
+    const second = await upload(staticZip(), { ip });
+    expect(errorOf(second)).toMatchObject({ code: 'BUILD_IN_FLIGHT', details: { id: first.json<CreateDeploymentResponse>().id } });
+    await settle(first.json<CreateDeploymentResponse>().id);
+  });
+
+  it('fails a zip with no index.html as UNSUPPORTED, using no live slot', async () => {
+    const res = await upload(makeZip([{ name: 'readme.txt', data: 'hi' }]));
+    const d = await settle(res.json<CreateDeploymentResponse>().id);
+    expect(d).toMatchObject({ status: 'failed', error: { code: 'UNSUPPORTED', step: 'detect' } });
+    expect(d.endedAt).not.toBeNull();
+    buildsEmpty();
+  });
+});
+
+describe('bad zips are refused safely at upload', () => {
+  const cases: [string, ZipEntry[] | Buffer, number, string][] = [
+    ['zip-slip', [{ name: '../../evil.html', data: 'x' }], 422, 'ZIP_INVALID'],
+    ['absolute path', [{ name: '/tmp/evil.html', data: 'x' }], 422, 'ZIP_INVALID'],
+    ['symlink', [{ name: 'index.html', data: '/etc/passwd', mode: 0o120777 }], 422, 'ZIP_INVALID'],
+    ['node_modules', [{ name: 'index.html', data: 'x' }, { name: 'node_modules/a.js', data: 'x' }], 422, 'NODE_MODULES'],
+    ['501 files', Array.from({ length: 501 }, (_, i) => ({ name: `${i}.html`, data: 'x' })), 422, 'TOO_MANY_FILES'],
+    ['51 MB unpacked', [{ name: 'big.mp4', data: 'x', declaredSize: 51 * 1024 * 1024 }], 422, 'ZIP_INVALID'],
+    ['not a zip', Buffer.from('MZ not a zip at all'), 422, 'ZIP_INVALID'],
+  ];
+
+  for (const [title, entries, status, code] of cases) {
+    it(`${title} → ${code}, no row, no folder`, async () => {
+      const before = (await get<StatusResponse>('/api/status')).queueLength;
+      const res = await upload(Buffer.isBuffer(entries) ? entries : makeZip(entries));
+      expect(res.statusCode).toBe(status);
+      expect(errorOf(res).code).toBe(code);
+      expect((await get<StatusResponse>('/api/status')).queueLength).toBe(before);
+      buildsEmpty();
+      expect(existsSync(join(dirname(server.config.sitesDir), 'evil.html'))).toBe(false);
+    });
+  }
+
+  it('11 MB → ZIP_TOO_LARGE (413) and the partial upload is deleted', async () => {
+    const big = makeZip([{ name: 'index.html', data: Buffer.alloc(11 * 1024 * 1024, 1), store: true }]);
+    const res = await upload(big);
+    expect(res.statusCode).toBe(413);
+    expect(errorOf(res)).toEqual({ code: 'ZIP_TOO_LARGE', message: 'Zips can be up to 10 MB.' });
+    buildsEmpty();
+  });
+
+  it('file before name → ZIP_INVALID', async () => {
+    const body = multipart([
+      { name: 'file', filename: 'a.zip', data: staticZip() },
+      { name: 'name', value: 'static-fixture' },
+    ]);
+    const res = await server.app.inject({
+      method: 'POST',
+      url: '/api/deployments/upload',
+      remoteAddress: freshIp(),
+      ...body,
+      headers: { ...body.headers, origin: APP_ORIGIN },
+    });
+    expect(errorOf(res).code).toBe('ZIP_INVALID');
+    buildsEmpty();
+  });
+
+  it('a second file → ZIP_INVALID', async () => {
+    const body = multipart([
+      { name: 'name', value: 'static-fixture' },
+      { name: 'file', filename: 'a.zip', data: staticZip() },
+      { name: 'file', filename: 'b.zip', data: staticZip() },
+    ]);
+    const res = await server.app.inject({
+      method: 'POST',
+      url: '/api/deployments/upload',
+      remoteAddress: freshIp(),
+      ...body,
+      headers: { ...body.headers, origin: APP_ORIGIN },
+    });
+    expect(errorOf(res).code).toBe('ZIP_INVALID');
+    buildsEmpty();
+  });
+
+  it('a JSON body → ZIP_INVALID', async () => {
+    const res = await server.app.inject({
+      method: 'POST',
+      url: '/api/deployments/upload',
+      remoteAddress: freshIp(),
+      headers: { origin: APP_ORIGIN },
+      payload: { file: 'x' },
+    });
+    expect(errorOf(res).code).toBe('ZIP_INVALID');
+  });
+
+  it('reserved and brand names → NAME_NOT_ALLOWED', async () => {
+    for (const name of ['admin', 'PayPal Login', 'my-g00gle', 'secure-bank']) {
+      const res = await upload(staticZip(), { name });
+      if (name === 'my-g00gle') {
+        // Look-alike digits are not chased (design doc section 6).
+        expect(res.statusCode).toBe(201);
+        await settle(res.json<CreateDeploymentResponse>().id);
+        continue;
+      }
+      expect(res.statusCode).toBe(422);
+      expect(errorOf(res)).toEqual({ code: 'NAME_NOT_ALLOWED', message: "That name isn't allowed. Try another." });
+    }
+    buildsEmpty();
+  });
+});
+
+describe('admission limits through the API', () => {
+  it('refuses while paused (503)', async () => {
+    server.app.ship.db.prepare(`UPDATE settings SET value = '1' WHERE key = 'paused'`).run();
+    try {
+      const res = await upload(staticZip());
+      expect(res.statusCode).toBe(503);
+      expect(errorOf(res).code).toBe('PAUSED');
+    } finally {
+      server.app.ship.db.prepare(`UPDATE settings SET value = '0' WHERE key = 'paused'`).run();
+    }
+  });
+
+  it('refuses with QUEUE_FULL when free disk is low', async () => {
+    const low = await testServer({}, { freeDisk: () => 1024 });
+    try {
+      const body = multipart([{ name: 'name', value: 'x' }]);
+      const res = await low.app.inject({ method: 'POST', url: '/api/deployments/upload', ...body, headers: { ...body.headers, origin: APP_ORIGIN } });
+      expect(res.statusCode).toBe(503);
+      expect(errorOf(res).code).toBe('QUEUE_FULL');
+    } finally {
+      await low.close();
+    }
+  });
+});
+
+describe('request security', () => {
+  const post = (headers: Record<string, string>) =>
+    server.app.inject({ method: 'POST', url: '/api/deployments/upload', remoteAddress: freshIp(), headers, payload: {} });
+
+  it('refuses a different Origin', async () => {
+    const res = await post({ origin: 'http://evil-site.ship.localhost:3001' });
+    expect(res.statusCode).toBe(403);
+    expect(errorOf(res)).toEqual({ code: 'BAD_ORIGIN', message: 'Ship only accepts this from its own page.' });
+  });
+
+  it('refuses a null Origin (a sandboxed deployed page)', async () => {
+    expect(errorOf(await post({ origin: 'null' })).code).toBe('BAD_ORIGIN');
+  });
+
+  it('refuses a missing Origin', async () => {
+    expect(errorOf(await post({})).code).toBe('BAD_ORIGIN');
+  });
+
+  it('exempts a valid admin bearer token, and only a valid one', async () => {
+    expect(errorOf(await post({ authorization: 'Bearer admin-secret' })).code).toBe('ZIP_INVALID');
+    expect(errorOf(await post({ authorization: 'Bearer wrong' })).code).toBe('BAD_ORIGIN');
+  });
+
+  it('rate limits uploads to 10 a minute per IP', async () => {
+    const ip = freshIp();
+    const codes = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await server.app.inject({ method: 'POST', url: '/api/deployments/upload', remoteAddress: ip, headers: { origin: APP_ORIGIN }, payload: {} });
+      codes.push(res.statusCode);
+    }
+    expect(codes.slice(0, 10).every((c) => c === 422)).toBe(true);
+    expect(codes[10]).toBe(429);
+  });
+
+  it('rate limits the whole API to 60 a minute per IP', async () => {
+    const ip = freshIp();
+    let last;
+    for (let i = 0; i < 61; i++) last = await server.app.inject({ method: 'GET', url: '/api/status', remoteAddress: ip });
+    expect(last!.statusCode).toBe(429);
+    expect(errorOf(last!)).toEqual({ code: 'RATE_LIMITED', message: 'Too many requests. Try again in a minute.' });
+  });
+});
+
+describe('view and scuttle', () => {
+  it('answers NOT_FOUND for unknown and malformed ids', async () => {
+    for (const id of ['zzzz', 'ab', '../x', 'ABCD']) {
+      const res = await server.app.inject({ method: 'GET', url: `/api/deployments/${encodeURIComponent(id)}`, remoteAddress: freshIp() });
+      expect(res.statusCode).toBe(404);
+      expect(errorOf(res).code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('refuses a wrong or missing manage token', async () => {
+    const { created } = await shipStatic();
+    for (const headers of [{ 'x-manage-token': 'nope' }, {}]) {
+      const res = await server.app.inject({
+        method: 'DELETE',
+        url: `/api/deployments/${created.id}`,
+        remoteAddress: freshIp(),
+        headers: { origin: APP_ORIGIN, ...headers },
+      });
+      expect(res.statusCode).toBe(403);
+      expect(errorOf(res).code).toBe('FORBIDDEN');
+    }
+    expect((await site(created.label)).statusCode).toBe(200);
+  });
+
+  it('scuttles a live site: files gone, departed page, slot freed', async () => {
+    const { created, ip } = await shipStatic();
+    const res = await server.app.inject({
+      method: 'DELETE',
+      url: `/api/deployments/${created.id}`,
+      remoteAddress: ip,
+      headers: { origin: APP_ORIGIN, 'x-manage-token': created.manageToken },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<PublicDeployment>()).toMatchObject({ status: 'scuttled', endedAt: expect.any(Number) });
+    expect(existsSync(join(server.config.sitesDir, created.label))).toBe(false);
+    const page = await site(created.label);
+    expect(page.statusCode).toBe(404);
+    expect(page.body).toContain('This shipment has departed.');
+    expect((await get<MeResponse>('/api/me', ip)).liveCount).toBe(0);
+  });
+
+  it('scuttles a queued job before it runs', async () => {
+    // Pausing would refuse the upload itself, so hold the queue instead.
+    const queue = server.app.ship.queue;
+    const pump = queue.pump.bind(queue);
+    queue.pump = () => {};
+    try {
+      const res = await upload(staticZip());
+      const { id, manageToken } = res.json<CreateDeploymentResponse>();
+      expect((await get<PublicDeployment>(`/api/deployments/${id}`)).queuePosition).toBe(1);
+      const del = await server.app.inject({
+        method: 'DELETE',
+        url: `/api/deployments/${id}`,
+        remoteAddress: freshIp(),
+        headers: { origin: APP_ORIGIN, 'x-manage-token': manageToken },
+      });
+      expect(del.json<PublicDeployment>()).toMatchObject({ status: 'scuttled', queuePosition: null });
+      expect(queue.length).toBe(0);
+      buildsEmpty();
+    } finally {
+      queue.pump = pump;
+    }
+  });
+});
+
+describe('dev site serving', () => {
+  it('shows the departed page with 404 for an unknown or malformed label', async () => {
+    for (const label of ['gone-abcd', 'bad_label', '-x', 'a.b']) {
+      const res = await site(label);
+      expect(res.statusCode).toBe(404);
+      expect(res.body).toContain('This shipment has departed.');
+      expect(res.headers['content-security-policy']).toBe('sandbox allow-scripts allow-popups');
+    }
+  });
+
+  it('never serves files outside the site folder', async () => {
+    const { created } = await shipStatic();
+    writeFileSync(join(server.config.sitesDir, 'secret.txt'), 'SECRET');
+    for (const path of ['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/..%5csecret.txt', '/%00']) {
+      const res = await site(created.label, path);
+      expect(res.body).not.toContain('SECRET');
+    }
+  });
+
+  it('refuses writes to a site', async () => {
+    const { created } = await shipStatic();
+    const res = await server.app.inject({ method: 'POST', url: '/', headers: { host: `${created.label}.ship.localhost:3001` } });
+    expect(res.statusCode).toBe(405);
+  });
+});

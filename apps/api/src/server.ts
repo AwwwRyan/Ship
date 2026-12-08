@@ -1,29 +1,124 @@
-import { mkdirSync } from 'node:fs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, statfsSync } from 'node:fs';
 import Fastify, { type FastifyRequest } from 'fastify';
+import multipart from '@fastify/multipart';
+import rateLimit from '@fastify/rate-limit';
 import { loadConfig, type Config } from './config.js';
+import { openDb, getSetting } from './db.js';
+import { devSites } from './devSites.js';
+import { ApiError } from './errors.js';
+import { hashIp, type Person } from './identity.js';
+import { LogBus } from './logbus.js';
+import { boot } from './pipeline/expire.js';
+import { runDeployment, type RunContext } from './pipeline/run.js';
+import { memAvailableMb, Queue } from './queue.js';
+import { deploymentRoutes } from './routes/deployments.js';
 import { statsRoutes } from './routes/stats.js';
 
-export function buildServer(config: Config, logger = true) {
+export interface Ship extends RunContext {
+  queue: Queue;
+  person: (req: FastifyRequest) => Person;
+  freeDisk: () => number;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    ship: Ship;
+  }
+}
+
+export interface ServerOptions {
+  logger?: boolean;
+  /** Free bytes where builds are written; tests replace it. */
+  freeDisk?: () => number;
+}
+
+const digest = (text: string) => createHash('sha256').update(text).digest();
+
+export function buildServer(config: Config, opts: ServerOptions = {}) {
   const app = Fastify({
     // Method and URL only: raw client IPs never reach the logs (D10).
-    logger: logger && {
+    logger: (opts.logger ?? true) && {
       serializers: {
         req: (req: FastifyRequest) => ({ method: req.method, url: req.url }),
       },
     },
     trustProxy: config.production ? '127.0.0.1' : false,
   });
-  app.register(statsRoutes);
+
+  for (const dir of [config.sitesDir, config.buildsDir]) mkdirSync(dir, { recursive: true });
+  const db = openDb(config.dataDir);
+  const sitePort = config.production ? '' : `:${config.port}`;
+  const scheme = config.production ? 'https' : 'http';
+
+  const ship: Ship = {
+    config,
+    db,
+    logbus: new LogBus(db),
+    log: app.log,
+    siteUrl: (label) => `${scheme}://${label}.${config.sitesDomain}${sitePort}`,
+    person: (req) => ({ ipHash: hashIp(config.ipHashSecret, req.ip), githubId: null }),
+    freeDisk:
+      opts.freeDisk ??
+      (() => {
+        const s = statfsSync(config.buildsDir);
+        return s.bavail * s.bsize;
+      }),
+    queue: undefined as unknown as Queue, // set just below; the queue's run needs `ship`
+  };
+  const minMb = config.buildMinAvailableMb;
+  ship.queue = new Queue({
+    run: (id) => runDeployment(ship, id),
+    isPaused: () => getSetting(db, 'paused') === '1',
+    // D19: Linux only; elsewhere there is no /proc/meminfo and builds never wait.
+    memoryOk:
+      process.platform === 'linux' && minMb
+        ? () => (memAvailableMb() ?? Infinity) >= minMb
+        : undefined,
+  });
+
+  app.decorate('ship', ship);
+  if (config.devServeSites) devSites(app, config);
+
+  // Origin rule (D1): deployed sites are same-site with the app, so SameSite alone isn't enough.
+  const adminDigest = config.adminToken ? digest(config.adminToken) : null;
+  const isAdmin = (req: FastifyRequest) => {
+    const auth = req.headers.authorization;
+    return !!adminDigest && !!auth?.startsWith('Bearer ') && timingSafeEqual(digest(auth.slice(7)), adminDigest);
+  };
+  app.addHook('onRequest', async (req) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || isAdmin(req)) return;
+    if (req.headers.origin !== config.appOrigin) throw new ApiError('BAD_ORIGIN');
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ApiError) return reply.code(err.statusCode).send(err.body());
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) req.log.error({ err }, 'request failed');
+    return reply.code(status).send({ statusCode: status, message: status < 500 ? (err as Error).message : 'Internal Server Error' });
+  });
+
+  app.register(rateLimit, {
+    max: 60,
+    timeWindow: 60_000,
+    errorResponseBuilder: () => new ApiError('RATE_LIMITED'),
+  });
+  // Oversize uploads are read to the end and then refused on `file.truncated` (ZIP_TOO_LARGE).
+  app.register(multipart, { throwFileSizeLimit: false });
+  app.register(statsRoutes, { ship });
+  app.register(deploymentRoutes, { ship });
+
+  // Runs before the server accepts requests (listen) or before the first inject.
+  app.addHook('onReady', () => boot(db, config.sitesDir, config.buildsDir));
+  app.addHook('onClose', () => {
+    ship.queue.stop();
+    db.close();
+  });
   return app;
 }
 
 if (import.meta.main) {
   const config = loadConfig();
-  if (!config.production) {
-    for (const dir of [config.dataDir, config.sitesDir, config.buildsDir]) {
-      mkdirSync(dir, { recursive: true });
-    }
-  }
   const app = buildServer(config);
   await app.listen({ port: config.port, host: config.host });
 }

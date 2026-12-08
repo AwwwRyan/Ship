@@ -25,6 +25,8 @@ export const REPO_MAX_KB = 100 * 1024; // GitHub reports repo size in KB
 export const OUTPUT_MAX_BYTES = 20 * MB;
 export const OUTPUT_MAX_FILES = 200;
 export const SITE_LIFETIME_MS = 24 * HOUR;
+export const ENDED_KEPT_MS = 7 * 24 * HOUR; // records and logs purged after this
+export const DISK_MIN_FREE_BYTES = 2 * 1024 * MB; // D16
 export const FINAL_HOUR_MS = HOUR;
 
 // Logs (design doc section 7)

@@ -146,3 +146,25 @@ Decisions made in the design doc where the earlier docs were silent:
 |---|---|
 | Screenshots are taken at 1280, 390 and 360 px from now on | Aryan's call: 360 px is a common Android width, and the label and repo input were tight there |
 | Under 380 px the page gutter is 16 px; manifest fields in a label under 330 px wide use 8 px side padding; the repo input inset is 12 px on phones | Keeps "Sealed · no network" and the demo URL on one line at 360 px without dropping mono below DESIGN's 12 px floor |
+
+## Milestone 3 (2026-12-08)
+
+| Decision | Why |
+|---|---|
+| Server tests start the app and call `ready()` in `beforeAll`; Vitest's `hookTimeout` is 60 s | Cause of the one-off cold-start failure: Fastify loads about 250 modules lazily on the first `ready()`/`inject()`, which ran inside a test and counted against its 5 s timeout. On a cold 5,400 rpm HDD (E:, not excluded from Defender) that took over 11 s once more test files loaded in parallel. Reproduced with `--testTimeout=150` and again naturally |
+| Tests and test helpers live in `src/` beside the code (`src/test/makeZip.ts`, `src/test/server.ts`), not `apps/api/test/` | `tsc -b` only covers `src`, so typecheck and lint cover the tests with no extra tsconfig |
+| A zip over 50 MB unpacked is refused as ZIP_INVALID | No SPEC copy for it; "Zips can be up to 10 MB" would be wrong for a 3 MB zip bomb |
+| Zip entries under `__MACOSX/` are ignored | Finder adds it to every zip; otherwise a Mac user's single top folder (SPEC 3.3) wouldn't be detected |
+| Zip names with `\`, `:` or control characters are refused (ZIP_INVALID), on top of yauzl's own checks | Closes Windows drive-relative paths and alternate data streams in dev; no real site needs them |
+| Symlinks and special files in output fail as OUTPUT_DISALLOWED with `(symlink)` / `(special file)` | SPEC 13 says they fail the publish but has no copy of its own |
+| The failing step on a deployment is the step of its last log line | No new column; every failure writes a log line in its step |
+| Boot marks interrupted rows and empties `BUILDS_DIR` from M3 (containers added in M4); boot runs in Fastify's `onReady` | `node --watch` restarts the dev API on every rebuild; without this a queued row would hold a slot and the in-flight lock forever |
+| Scuttling an already ended deployment returns it unchanged (200) | Idempotent for a double click |
+| A random id that would put a brand word in the label (`site-awsx`) is re-rolled | The blocklist applies to the whole label (SPEC 6), and a person shouldn't be refused for a random id |
+| M3 serves any upload with `index.html` at its root as plain static (`shortcut:` in `run.ts`); `detect.ts` arrives in M4 | M3 is "plain static deploys"; detection order and lockfile checks belong with the sandbox |
+| `@fastify/cookie` is registered in M7, not M3 | Nothing reads a cookie until Connect GitHub |
+| The injected badge tag has no `integrity`/`crossorigin` (security-guidance finding, closed) | The script is first-party, from the server that writes the HTML. `crossorigin` would make the null-origin sandboxed page send a CORS request the app doesn't answer, and a pinned hash would break every live site's badge when `badge.js` changes |
+| The badge's `innerHTML` is a constant template (security-guidance finding, closed); id, link and text go through `href` and `textContent` | No untrusted content reaches HTML parsing |
+| The badge uses the system monospace stack, not JetBrains Mono | A sandboxed (null-origin) page can't load Ship's fonts without CORS on the app; the badge stays one request |
+| The badge shows hours and minutes (`departs in 23:14`), ticking each second | SPEC 9's example format |
+| The `static` fixture is uploaded as `static-fixture` in tests | `static` is a reserved name (SPEC 6), so the zip form's pre-filled name is refused for that fixture |

@@ -9,7 +9,8 @@ export default defineConfig({
       ['api', 'apps/api'],
       ['web', 'apps/web'],
     ].map(([name, root]) => ({
-      test: { name, root, environment: 'node', exclude },
+      // Hooks start servers; a cold HDD can take seconds to load Fastify's modules.
+      test: { name, root, environment: 'node', exclude, hookTimeout: 60_000 },
     })),
   },
 });

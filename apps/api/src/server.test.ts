@@ -1,12 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_LIVE_CAP } from '@ship/shared';
 import { loadConfig } from './config.js';
-import { buildServer } from './server.js';
+import { testServer } from './test/server.js';
 
 describe('GET /api/status', () => {
+  // ready() runs in beforeAll (testServer): on a cold disk, Fastify's lazy module loading
+  // inside a test once took longer than the 5 s test timeout.
+  let server: Awaited<ReturnType<typeof testServer>>;
+  beforeAll(async () => {
+    server = await testServer();
+  });
+  afterAll(() => server.close());
+
   it('answers with the status shape', async () => {
-    const app = buildServer(loadConfig({}), false);
-    const res = await app.inject({ method: 'GET', url: '/api/status' });
+    const res = await server.app.inject({ method: 'GET', url: '/api/status' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       paused: false,
@@ -15,7 +22,6 @@ describe('GET /api/status', () => {
       liveCap: GLOBAL_LIVE_CAP,
       totalShipped: 0,
     });
-    await app.close();
   });
 });
 
