@@ -5,5 +5,20 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "fixtures/static/index.html"
+        ],
+        "createdAt": "2026-12-08T17:07:18.043Z",
+        "reason": "Claude: test fixture deployed by the M3 tests, not product UI; background is Ship's --label token"
+      }
+    ]
   }
 }
