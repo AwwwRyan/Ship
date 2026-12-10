@@ -108,7 +108,7 @@ install (see section 12).
 | Build attempts per person | **10 per rolling 24 h** | Includes failed builds. Refusals before queueing don't count. Abuse guard only. |
 | Builds in flight per person | **1** | One queued-or-running build at a time: "You already have a build running. Wait for it to finish." |
 | Live sites in total | **25** (40 after the M10 measurements) | Queued and building first deploys hold a slot. At the cap: "Ship is full right now. A spot opens when a site departs." with the time until the next expiry. |
-| Build queue | 1 building, **5 waiting** | Full queue: "Ship is busy. Try again in a few minutes." Demo repo builds go to the front. On the server, a build waits while free memory is low (label shows "Waiting for memory"). |
+| Build queue | 1 building, **5 waiting** | Full queue: "Ship is busy. Try again in a few minutes." Demo repo builds go to the front. On the server, a build waits while free memory is low (label shows "Waiting for memory"), for at most 3 minutes; then it fails with the low-memory message (section 12). |
 | Build timeout | **5 min total** | Covers fetch, install and build. On timeout the container is killed. |
 | Build container | 512 MB RAM (1.5 GB with swap), 1 CPU, 256 processes | See ARCHITECTURE.md for every flag. |
 | Zip upload | 10 MB compressed, 50 MB uncompressed | |
@@ -297,6 +297,7 @@ live for 24 hours." Link to ship.aryansrivastava.dev. HTTP status 404.
 | Lockfile source | "The lockfile points at packages outside the npm registry. Ship only installs from npm." |
 | No index.html in output | "The build didn't produce an index.html." |
 | Interrupted | "Ship restarted during this build. Try again." |
+| Low memory (waited 3 minutes for the server to free memory; Linux only) | "Ship was too low on memory to start this build. Try again in a few minutes." |
 | Bad origin | "Ship only accepts this from its own page." |
 | Rate limited | "Too many requests. Try again in a minute." |
 | Not found | "There's no shipment with that id." |

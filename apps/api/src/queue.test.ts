@@ -116,6 +116,29 @@ describe('Queue', () => {
     expect(queue.waitingForMemory).toBe(false);
     expect(changes).toContain(true);
   });
+
+  it('fails the head job after the max memory wait, then gives the next a full wait (D19)', async () => {
+    vi.useFakeTimers();
+    const calls: [string, boolean][] = [];
+    const queue = new Queue({
+      run: async (id, lowMemory) => void calls.push([id, lowMemory]),
+      isPaused: () => false,
+      memoryOk: () => false,
+      memoryMaxWaitMs: 180_000,
+    });
+    queue.push('a');
+    queue.push('b');
+    await vi.advanceTimersByTimeAsync(175_000);
+    expect(calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(calls).toEqual([['a', true]]);
+    expect(queue.waitingForMemory).toBe(true);
+    await vi.advanceTimersByTimeAsync(175_000);
+    expect(calls).toEqual([['a', true]]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(calls).toEqual([['a', true], ['b', true]]);
+    queue.stop();
+  });
 });
 
 describe('memAvailableMb', () => {

@@ -108,6 +108,9 @@ export const ERRORS = {
   },
   NO_INDEX: { message: "The build didn't produce an index.html." },
   INTERRUPTED: { message: 'Ship restarted during this build. Try again.' },
+  LOW_MEMORY: {
+    message: 'Ship was too low on memory to start this build. Try again in a few minutes.',
+  },
 } as const satisfies Record<string, { status?: number; message: string }>;
 
 export type ErrorCode = keyof typeof ERRORS;

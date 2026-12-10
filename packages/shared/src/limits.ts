@@ -14,6 +14,7 @@ export const QUEUE_RUNNING = 1;
 export const QUEUE_WAITING_MAX = 5;
 export const QUEUE_WAIT_PER_POSITION_MS = 2 * MINUTE;
 export const BUILD_TIMEOUT_MS = 5 * MINUTE;
+export const BUILD_MEMORY_WAIT_MAX_MS = 3 * MINUTE; // D19, confirmed in M10
 export const BUILD_MEMORY = '512m';
 export const BUILD_MEMORY_SWAP = '1536m';
 export const BUILD_CPUS = '1';

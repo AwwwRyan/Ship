@@ -3,13 +3,16 @@ import { readFileSync } from 'node:fs';
 
 export interface QueueOptions {
   /** Runs one job, cleanup included; the next job starts only after it settles. */
-  run: (id: string) => Promise<void>;
+  /** `lowMemory`: the memory wait ran out (D19); run must fail the job without building. */
+  run: (id: string, lowMemory: boolean) => Promise<void>;
   isPaused: () => boolean;
   /** False while the server is short of memory (D19); the head job stays queued. */
   memoryOk?: () => boolean;
   /** Called whenever positions, the running job or the memory wait change. */
   onChange?: () => void;
   memoryRetryMs?: number;
+  /** Longest a job waits for memory before it is failed (D19), so the queue never blocks forever. */
+  memoryMaxWaitMs?: number;
 }
 
 export class Queue {
@@ -18,6 +21,7 @@ export class Queue {
   private timer: NodeJS.Timeout | undefined;
   running: string | null = null;
   waitingForMemory = false;
+  private memoryWaitStart = 0;
 
   constructor(private readonly opts: QueueOptions) {}
 
@@ -39,6 +43,7 @@ export class Queue {
     if (i === -1) return false;
     this.waiting.splice(i, 1);
     this.demo.delete(id);
+    if (i === 0) this.waitingForMemory = false; // the next head gets its own full wait
     this.changed();
     return true;
   }
@@ -55,16 +60,21 @@ export class Queue {
 
   pump() {
     if (this.running || this.timer || !this.waiting.length || this.opts.isPaused()) return;
+    let lowMemory = false;
     if (this.opts.memoryOk && !this.opts.memoryOk()) {
       if (!this.waitingForMemory) {
         this.waitingForMemory = true;
+        this.memoryWaitStart = Date.now();
         this.changed();
       }
-      this.timer = setTimeout(() => {
-        this.timer = undefined;
-        this.pump();
-      }, this.opts.memoryRetryMs ?? 5000);
-      return;
+      if (Date.now() - this.memoryWaitStart < (this.opts.memoryMaxWaitMs ?? Infinity)) {
+        this.timer = setTimeout(() => {
+          this.timer = undefined;
+          this.pump();
+        }, this.opts.memoryRetryMs ?? 5000);
+        return;
+      }
+      lowMemory = true;
     }
     this.waitingForMemory = false;
     const id = this.waiting.shift()!;
@@ -72,7 +82,7 @@ export class Queue {
     this.running = id;
     this.changed();
     this.opts
-      .run(id)
+      .run(id, lowMemory)
       .catch(() => {}) // run() records its own failures
       .finally(() => {
         this.running = null;

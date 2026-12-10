@@ -3,6 +3,7 @@ import { mkdirSync, statfsSync } from 'node:fs';
 import Fastify, { type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
+import { BUILD_MEMORY_WAIT_MAX_MS } from '@ship/shared';
 import { loadConfig, type Config } from './config.js';
 import { openDb, getSetting } from './db.js';
 import { devSites } from './devSites.js';
@@ -68,13 +69,14 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   };
   const minMb = config.buildMinAvailableMb;
   ship.queue = new Queue({
-    run: (id) => runDeployment(ship, id),
+    run: (id, lowMemory) => runDeployment(ship, id, lowMemory),
     isPaused: () => getSetting(db, 'paused') === '1',
     // D19: Linux only; elsewhere there is no /proc/meminfo and builds never wait.
     memoryOk:
       process.platform === 'linux' && minMb
         ? () => (memAvailableMb() ?? Infinity) >= minMb
         : undefined,
+    memoryMaxWaitMs: BUILD_MEMORY_WAIT_MAX_MS,
   });
 
   app.decorate('ship', ship);

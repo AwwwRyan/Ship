@@ -2,6 +2,8 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreateDeploymentResponse, ErrorBody, PublicDeployment, StatusResponse, MeResponse } from '@ship/shared';
+import { runDeployment } from '../pipeline/run.js';
+import { Queue } from '../queue.js';
 import { makeZip, type ZipEntry } from '../test/makeZip.js';
 import { APP_ORIGIN, fixtureEntries, multipart, testServer } from '../test/server.js';
 
@@ -127,6 +129,29 @@ describe('static zip deploy (M3 done-when)', () => {
     expect(d).toMatchObject({ status: 'failed', error: { code: 'UNSUPPORTED', step: 'detect' } });
     expect(d.endedAt).not.toBeNull();
     buildsEmpty();
+  });
+
+  it('fails with LOW_MEMORY when the memory wait runs out (D19), freeing the in-flight slot', async () => {
+    const ship = server.app.ship;
+    const real = ship.queue;
+    ship.queue = new Queue({
+      run: (id, lowMemory) => runDeployment(ship, id, lowMemory),
+      isPaused: () => false,
+      memoryOk: () => false,
+      memoryMaxWaitMs: 0,
+    });
+    try {
+      const ip = freshIp();
+      const res = await upload(staticZip(), { ip });
+      const d = await settle(res.json<CreateDeploymentResponse>().id);
+      expect(d).toMatchObject({ status: 'failed', error: { code: 'LOW_MEMORY' } });
+      buildsEmpty();
+      const again = await upload(staticZip(), { ip });
+      expect(again.statusCode, again.body).toBe(201);
+      await settle(again.json<CreateDeploymentResponse>().id);
+    } finally {
+      ship.queue = real;
+    }
   });
 });
 

@@ -27,7 +27,8 @@ interface Row {
 
 const kb = (bytes: number) => `${Math.ceil(bytes / 1024)} KB`;
 
-export async function runDeployment(ctx: RunContext, id: string): Promise<void> {
+/** `lowMemory`: the D19 memory wait ran out; fail with LOW_MEMORY through the usual failure path. */
+export async function runDeployment(ctx: RunContext, id: string, lowMemory = false): Promise<void> {
   const { db, config, logbus } = ctx;
   const read = () => db.prepare('SELECT label, source_ref, ended_at FROM deployments WHERE id = ?').get(id) as Row | undefined;
   const row = read();
@@ -42,6 +43,7 @@ export async function runDeployment(ctx: RunContext, id: string): Promise<void> 
   let outcome = 'failed';
 
   try {
+    if (lowMemory) throw new ApiError('LOW_MEMORY');
     setStatus('fetching');
     log(`Unpacking ${row.source_ref}`);
     const zip = join(work, 'upload.zip');
