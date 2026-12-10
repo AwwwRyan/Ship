@@ -1,0 +1,14 @@
+{
+  "name": "cra-fixture",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "react-scripts build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-scripts": "5.0.1"
+  },
+  "browserslist": [">0.2%", "not dead", "not op_mini all"]
+}

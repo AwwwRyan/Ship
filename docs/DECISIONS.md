@@ -168,3 +168,13 @@ Decisions made in the design doc where the earlier docs were silent:
 | The badge uses the system monospace stack, not JetBrains Mono | A sandboxed (null-origin) page can't load Ship's fonts without CORS on the app; the badge stays one request |
 | The badge shows hours and minutes (`departs in 23:14`), ticking each second | SPEC 9's example format |
 | The `static` fixture is uploaded as `static-fixture` in tests | `static` is a reserved name (SPEC 6), so the zip form's pre-filled name is refused for that fixture |
+
+## Milestone 4 (2026-12-10)
+
+| Decision | Why |
+|---|---|
+| Build image: `node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`, overriding Q10's "Alpine on a tie" | Both images built the vite-react and cra fixtures, but every test lockfile came from npm 11, which records musl bindings. Real lockfiles (older npm, CI) often carry only `linux-x64-gnu` bindings, which fail on Alpine. Compatibility is worth more than 89 MB |
+| Committed fixture and demo lockfiles are made inside the build image | The lockfile then has exactly the bindings the build container needs |
+| `BUILD_MIN_AVAILABLE_MB=400` to start (D19) | The CRA fixture's container peaked at ~407 MiB during install and ~250 MiB during build (Docker Desktop, M4 spike). Confirmed in M10 with the idle server's `MemAvailable` |
+| A job waits for memory at most 3 minutes (`BUILD_MEMORY_WAIT_MAX_MS`), then fails as LOW_MEMORY through the normal failure path; the next job gets its own full wait | Without a cap a busy server blocks the queue forever. Failing through `runDeployment` reuses its attempt close-out and folder cleanup. New SPEC 12 copy |
+| Dev `BUILDS_DIR` can't stay on NTFS: CRA `npm ci` took 380–431 s on an NTFS bind mount vs 103 s on the Docker VM's ext4 | Over the 5-minute deadline on its own (design doc section 14 spike) |

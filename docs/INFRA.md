@@ -30,6 +30,9 @@ SSH: `ssh aryan@3.25.24.180` (key-only). Browser fallback: Lightsail
    node -v; docker -v 2>&1; caddy version; caddy list-modules | grep -i dns; free -h; df -h /; sudo ufw status; cat /etc/caddy/Caddyfile; systemctl is-active portfolio caddy; sudo ss -tlnp | grep -E ':80|:443|:3000|:3001'
    ```
    Anything different: stop and update this doc first.
+   `caddy version` must be **2.10 or later**: the upload limit in section 7
+   uses `request_body`, which older versions reject. If it is older,
+   upgrade Caddy (and re-check the portfolio) before going further.
 3. Create a Cloudflare API token: My Profile → API Tokens → Create Token →
    "Edit zone DNS" template → Zone: `aryansrivastava.dev` only. Keep it in a
    password manager.
@@ -75,7 +78,7 @@ sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 }
 EOF
 sudo systemctl restart docker
-sudo docker pull <build image>@sha256:<digest>   # exact reference from apps/api after M4 (node:24-alpine or node:24-bookworm-slim)
+sudo docker pull node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8   # must match the digest in apps/api (DECISIONS, M4)
 ```
 
 Builds run with `--pull never`, so the image must be pulled here, and pulled
@@ -182,6 +185,10 @@ sudo tee -a /etc/caddy/Caddyfile > /dev/null <<'EOF'
 ship.aryansrivastava.dev {
     header Content-Security-Policy "frame-ancestors 'none'"
     header X-Content-Type-Options nosniff
+    @upload path /api/deployments/upload
+    request_body @upload {
+        max_size 11MB
+    }
     handle /api/* {
         reverse_proxy localhost:3001 {
             flush_interval -1
@@ -216,6 +223,11 @@ caddy adapt --config /etc/caddy/Caddyfile > /dev/null && echo "Caddyfile OK"
 sudo systemctl reload caddy
 ```
 
+- `request_body` on the upload route rejects a body over 11 MB with 413
+  before it reaches the API (needs Caddy 2.10+; `caddy version`). The API
+  still enforces the 10 MiB zip limit itself; 11 MB (decimal, 11,000,000
+  bytes) leaves room for the multipart framing around a 10 MiB
+  (10,485,760-byte) zip.
 - `flush_interval -1` keeps the build log (SSE) streaming instead of buffered.
   `encode` sits only in the static `handle`, so it can't buffer the SSE
   stream. After the first deploy, confirm the log streams line by line.
@@ -241,8 +253,8 @@ sudo systemctl reload caddy
 
 Secrets: `/srv/ship/api/.env` (owner `ship`, mode 600) with every var from
 ARCHITECTURE section 4 (production values; `NODE_ENV=production`;
-`BUILD_UID=10001`, `BUILD_GID=10001`; `BUILD_MIN_AVAILABLE_MB` from the M4
-measurement; `DEV_SERVE_SITES` unset).
+`BUILD_UID=10001`, `BUILD_GID=10001`; `BUILD_MIN_AVAILABLE_MB=400` (M4
+starting value, confirmed in section 11); `DEV_SERVE_SITES` unset).
 
 `/etc/systemd/system/ship-api.service`:
 ```ini
@@ -318,8 +330,11 @@ Measurements to record here (design doc M10):
   CRA fixture build and, at the same time,
   `for i in $(seq 60); do curl -o /dev/null -s -w '%{time_total}\n' https://aryansrivastava.dev; sleep 1; done | sort -n | sed -n '57p'`.
   If it fails, set `--memory-swap 768m` in the code and measure again.
-- `MemAvailable` during that build (`grep MemAvailable /proc/meminfo`), to
-  confirm `BUILD_MIN_AVAILABLE_MB`.
+- `MemAvailable` while idle and during that build (`grep MemAvailable
+  /proc/meminfo`), to confirm `BUILD_MIN_AVAILABLE_MB=400`. If the idle
+  value is under 400, every build would wait and then fail with LOW_MEMORY:
+  lower the threshold. Also confirm the 3-minute maximum memory wait
+  (`BUILD_MEMORY_WAIT_MAX_MS`).
 - `ship-api` cgroup peak memory:
   `cat /sys/fs/cgroup/system.slice/ship-api.service/memory.peak` (target
   under 200 MB with 40 MB to spare).

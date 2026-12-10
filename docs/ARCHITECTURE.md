@@ -85,7 +85,7 @@ ship/
 | `ADMIN_TOKEN` | random 32 bytes | Admin API |
 | `SITES_DOMAIN` | ship.aryansrivastava.dev | Domain sites are served under; defaults to `BASE_DOMAIN` (kept so a separate domain stays possible) |
 | `BUILD_UID` / `BUILD_GID` | 10001 | Container user: owns nothing on the host, not in the `docker` group (ignored on Windows dev) |
-| `BUILD_MIN_AVAILABLE_MB` | set in M4, confirmed in M10 | A build waits while `MemAvailable` is below this (Linux only) |
+| `BUILD_MIN_AVAILABLE_MB` | `400` (M4), confirmed in M10 | A build waits while `MemAvailable` is below this (Linux only), at most 3 minutes, then fails with LOW_MEMORY |
 | `NODE_ENV` | production | Production mode: `trustProxy`, `__Host-` cookie, required vars |
 | `DEV_SERVE_SITES` | true in dev only | API serves sites by Host header locally |
 
@@ -239,8 +239,8 @@ docker run --rm --name ship-build-<id> --pull never
   npm ci --ignore-scripts --no-audit --no-fund
 ```
 (`npm install --ignore-scripts …` when there is no lockfile.) The build
-image is `node:24-alpine` or `node:24-bookworm-slim`, chosen by measurement
-at the start of M4 and pinned by digest. `tmpfs` counts against the
+image is `node:24-bookworm-slim`, pinned by digest (DECISIONS, M4: glibc,
+because many real lockfiles carry only the `linux-x64-gnu` native bindings). `tmpfs` counts against the
 container's memory, so the npm cache lives in `/work`.
 
 **5. Build**, container 2, **no network**: same flags but `--network none`
