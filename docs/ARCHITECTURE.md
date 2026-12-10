@@ -84,7 +84,7 @@ ship/
 | `GITHUB_TOKEN` | fine-grained, public read only | Server-side GitHub API calls (5,000 req/h instead of 60) |
 | `ADMIN_TOKEN` | random 32 bytes | Admin API |
 | `SITES_DOMAIN` | ship.aryansrivastava.dev | Domain sites are served under; defaults to `BASE_DOMAIN` (kept so a separate domain stays possible) |
-| `BUILD_UID` / `BUILD_GID` | 10001 | Container user: owns nothing on the host, not in the `docker` group (ignored on Windows dev) |
+| `BUILD_UID` / `BUILD_GID` | 10001 | Container user: owns nothing on the host, not in the `docker` group. Windows dev: `1000`, the WSL user that owns `BUILDS_DIR` (section 9) |
 | `BUILD_MIN_AVAILABLE_MB` | `400` (M4), confirmed in M10 | A build waits while `MemAvailable` is below this (Linux only), at most 3 minutes, then fails with LOW_MEMORY |
 | `NODE_ENV` | production | Production mode: `trustProxy`, `__Host-` cookie, required vars |
 | `DEV_SERVE_SITES` | true in dev only | API serves sites by Host header locally |
@@ -328,8 +328,32 @@ tarball in memory (stream everything), keep the SSE fan-out simple.
   same site headers as production (`X-Robots-Tag`, the CSP sandbox,
   `Access-Control-Allow-Origin: *`). Never enabled in production; Caddy
   does this there.
-- `--user` is skipped on Windows (Docker Desktop maps ownership). Paths
-  passed to `--mount` must be absolute.
+- `BUILDS_DIR` lives in the WSL2 filesystem, not on NTFS. Through an NTFS
+  bind mount the CRA fixture's `npm ci` took 380–431 s (over the 5-minute
+  deadline on its own); from WSL2 it takes about 60 s. Setup, once:
+  1. Docker Desktop → Settings → Resources → WSL integration → turn on
+     `Ubuntu`. Without it `docker run` fails with
+     `accessing specified distro mount service: stat
+     /run/guest-services/distro-services/ubuntu.sock`.
+  2. `wsl -d Ubuntu -- mkdir -p ~/ship-builds`
+  3. In `.env` (gitignored; `<user>` is your WSL user, `id` shows the uid):
+     ```text
+     BUILDS_DIR=\\wsl.localhost\Ubuntu\home\<user>\ship-builds
+     BUILD_UID=1000
+     BUILD_GID=1000
+     ```
+- The build containers run with `--user` on every platform. Files the API
+  writes through `\\wsl.localhost` belong to the WSL user (uid 1000), and
+  the containers drop every capability, so root in the container can't
+  write to them; uid 1000 can. Release and cleanup containers run in dev
+  too. They're required: Node on Windows can't delete a `node_modules`
+  tree through `\\wsl.localhost` (70 s, then `ENOTEMPTY`); the cleanup
+  container empties it in about a second and the API removes the empty
+  folder.
+- `SITES_DIR` and `DATA_DIR` stay under `./.data/` on NTFS: publishing
+  copies only the small built output across.
+- Paths passed to `--mount` must be absolute. On Windows, pass the UNC path
+  as is (Git Bash turns the leading `\\` into `\`; use PowerShell or Node).
 - All data folders under `./.data/` in dev (gitignored).
 
 ## 10. Testing
