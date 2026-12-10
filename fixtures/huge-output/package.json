@@ -1,0 +1,13 @@
+{
+  "name": "huge-output-fixture",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Detected as Vite. build writes 300 files (OUTPUT_TOO_MANY); build:large writes one 25 MB file (OUTPUT_TOO_LARGE).",
+  "scripts": {
+    "build": "node many.cjs",
+    "build:large": "node large.cjs"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}

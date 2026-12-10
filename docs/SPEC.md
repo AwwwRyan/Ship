@@ -77,7 +77,7 @@ Detection runs on the chosen root folder:
 
 | Detected | Rule | Build | Output folder |
 |---|---|---|---|
-| Vite (any framework) | `vite` in dependencies or devDependencies | `npm ci --ignore-scripts`, then `npm run build` | `dist/` |
+| Vite (any framework) | `vite` in dependencies or devDependencies | `npm ci --ignore-scripts` (needs `package-lock.json`), then `npm run build` | `dist/` |
 | Create React App | `react-scripts` in dependencies | same | `build/` |
 | Plain static | `index.html` at root, and no `package.json` or one with none of the tools above | none | root |
 | Next.js | `next` in dependencies | refused | n/a |
@@ -91,8 +91,15 @@ For Vite and CRA, every `resolved` URL in `package-lock.json` must be on
 git, file, link, URL or tarball spec. Otherwise the build fails before
 install (see section 12).
 
-- `npm ci` needs a lockfile. With only `package.json`, use `npm install
-  --ignore-scripts` and add a log line saying no lockfile was found.
+- Vite and CRA projects need a `package-lock.json` (or `npm-shrinkwrap.json`).
+  Without one the build is refused before install: "Ship needs a
+  package-lock.json to install dependencies. Run npm install, commit the
+  lockfile and try again." Install is always `npm ci`, because `npm install`
+  would fetch URL dependencies while resolving, before any check could run.
+- `.npmrc`, `.yarnrc` and `.yarnrc.yml` files are removed from the source
+  during extraction, with one log line: they could point npm at another
+  registry or proxy. The install container also sets
+  `npm_config_registry=https://registry.npmjs.org/`.
 - Yarn and pnpm lockfiles: v1 uses npm anyway and adds a log warning.
 - Refusal messages:
   - Next.js: "Next.js apps aren't supported yet. Ship hosts static sites:
@@ -294,6 +301,7 @@ live for 24 hours." Link to ship.aryansrivastava.dev. HTTP status 404.
 | Build in flight | "You already have a build running. Wait for it to finish." |
 | Repo too large | "This repo is bigger than 100 MB. Ship is for small static sites." |
 | Unsafe archive (links, paths outside the folder) | "This repo contains links or paths Ship doesn't accept." (zips: "That file isn't a zip Ship can open.") |
+| No lockfile (Vite, CRA) | "Ship needs a package-lock.json to install dependencies. Run npm install, commit the lockfile and try again." |
 | Lockfile source | "The lockfile points at packages outside the npm registry. Ship only installs from npm." |
 | No index.html in output | "The build didn't produce an index.html." |
 | Interrupted | "Ship restarted during this build. Try again." |

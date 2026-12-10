@@ -81,6 +81,17 @@ describe('validateOutput', () => {
     expect(await codeOf(validateOutput(dir, 'static', noLog))).toBe('OUTPUT_DISALLOWED');
   });
 
+  it('refuses an output folder that is itself a symlink, without following it', async () => {
+    const elsewhere = tree({ 'index.html': 'secret', 'keys.json': '{}' });
+    const dir = join(root, `t${n++}`);
+    symlinkSync(elsewhere, dir, 'junction'); // a junction needs no developer mode on Windows
+    expect(await codeOf(validateOutput(dir, 'built', noLog))).toBe('OUTPUT_DISALLOWED');
+  });
+
+  it('a missing output folder is NO_INDEX', async () => {
+    expect(await codeOf(validateOutput(join(root, 'no-such-dist'), 'built', noLog))).toBe('NO_INDEX');
+  });
+
   it.skipIf(process.platform === 'win32')('refuses a FIFO', async () => {
     const dir = tree({ 'index.html': 'x' });
     execFileSync('mkfifo', [join(dir, 'pipe.txt')]);

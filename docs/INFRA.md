@@ -338,6 +338,17 @@ Measurements to record here (design doc M10):
 - `ship-api` cgroup peak memory:
   `cat /sys/fs/cgroup/system.slice/ship-api.service/memory.peak` (target
   under 200 MB with 40 MB to spare).
+- Containers can't reach the host's services through the Docker bridge
+  (the portfolio on 3000; ufw should already block this). From a throwaway
+  container on the default bridge, the request must time out. This is the
+  `curl -m 5 http://172.17.0.1:3000` check, run with the build image's Node
+  so nothing new is pulled:
+  ```bash
+  sudo docker run --rm --pull never node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 \
+    node -e "fetch('http://172.17.0.1:3000',{signal:AbortSignal.timeout(5000)}).then(()=>console.log('REACHABLE')).catch(()=>console.log('blocked'))"
+  ```
+  `REACHABLE` means a build can call the portfolio: stop and fix the
+  firewall before going live.
 - Then raise the global live-site cap to 40 if memory and disk allow
   (DECISIONS, Q8).
 

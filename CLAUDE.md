@@ -96,6 +96,7 @@ Run from the repo root (PowerShell or any shell). Node 24+.
 | `npm run typecheck` | `tsc -b` (shared, api) and `tsc --noEmit` for web |
 | `npm run lint` | ESLint over the repo |
 | `npm test` | `tsc -b`, then Vitest (projects: shared, api, web) |
+| `npm run test:sandbox` | Real Docker builds of the M4 fixtures (about 14 minutes). Windows: needs `BUILDS_DIR` in WSL2 (ARCHITECTURE 9) |
 | `npm run build` | `tsc -b` (api to `apps/api/dist`), then Vite build to `apps/web/dist` |
 | `npm run test:e2e` | Playwright (from M5) |
 | `npm run format` | Prettier, writes changes (docs and `*.md` are ignored) |

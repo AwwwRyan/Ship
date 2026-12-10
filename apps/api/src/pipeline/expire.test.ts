@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -71,4 +71,25 @@ describe('boot', () => {
     expect(existsSync(join(sitesDir, 'site-cccc'))).toBe(true);
     expect(readdirSync(builds)).toEqual([]);
   });
+
+  // Root ignores folder permissions, so the folder below would be removable after all.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'logs a build folder it cannot remove and still finishes; keeps BUILDS_DIR and lost+found',
+    async () => {
+      const builds = join(root, `builds${n++}`);
+      const stuck = join(builds, 'abcd', 'src');
+      mkdirSync(stuck, { recursive: true });
+      writeFileSync(join(stuck, 'owned-by-the-build.js'), 'x');
+      mkdirSync(join(builds, 'lost+found'));
+      chmodSync(stuck, 0o500); // like files owned by BUILD_UID when the cleanup container couldn't run
+      const warnings: unknown[] = [];
+      try {
+        await boot(db, sitesDir, builds, 99, undefined, { warn: (...args: unknown[]) => warnings.push(args) });
+        expect(warnings).toHaveLength(1);
+        expect(readdirSync(builds).sort()).toEqual(['abcd', 'lost+found']);
+      } finally {
+        chmodSync(stuck, 0o700);
+      }
+    },
+  );
 });

@@ -115,6 +115,19 @@ describe('extraction that succeeds', () => {
     expect(readFileSync(join(dest, 'index.html'), 'utf8')).toBe('<h1>hi</h1>');
   });
 
+  it('never writes .npmrc, .yarnrc or .yarnrc.yml, at any depth, and reports them', async () => {
+    const file = zipFile([
+      { name: 'site/index.html', data: 'x' },
+      { name: 'site/.npmrc', data: 'registry=http://10.0.0.1/' },
+      { name: 'site/.yarnrc', data: 'registry "http://10.0.0.1/"' },
+      { name: 'site/sub/.yarnrc.yml', data: 'npmRegistryServer: http://10.0.0.1/' },
+    ]);
+    const dest = join(root, `out${n++}`, 'src');
+    const result = await extractZip(file, dest, (await precheckZip(file)).prefix);
+    expect(readdirSync(dest, { recursive: true })).toEqual(['index.html']);
+    expect(result).toMatchObject({ files: 1, removed: ['.npmrc', '.yarnrc', 'sub/.yarnrc.yml'] });
+  });
+
   it('keeps the layout when files sit at the root', async () => {
     const dest = await unpack([
       { name: 'index.html', data: 'x' },

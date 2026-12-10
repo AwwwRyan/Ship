@@ -1,15 +1,16 @@
-// One deployment through the pipeline (design doc section 4). M3: zip sources, static sites only.
-import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+// One deployment through the pipeline (design doc section 4). Zip sources; repos arrive in M6.
+import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SITE_LIFETIME_MS, type Status, type Step } from '@ship/shared';
+import { BUILD_TIMEOUT_MS, SITE_LIFETIME_MS, type Status, type Step } from '@ship/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import { ApiError } from '../errors.js';
 import type { LogBus } from '../logbus.js';
+import { detect } from './detect.js';
 import { extractZip, precheckZip } from './extract.js';
 import { badgeTag, publish, validateOutput } from './publish.js';
+import { cleanupContainer, dockerRunArgs, openForContainer, runContainer, type ContainerStep } from './sandbox.js';
 
 export interface RunContext {
   config: Config;
@@ -40,7 +41,32 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
   let step: Step = 'fetch';
   const log = (text: string) => logbus.write(id, step, text);
   const work = join(config.buildsDir, id);
+  const src = join(work, 'src');
+  const sandbox = { src, uid: config.buildUid, gid: config.buildGid };
   let outcome = 'failed';
+  let containers = false;
+  // One 5-minute deadline from leaving the queue; container steps take its signal.
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), BUILD_TIMEOUT_MS);
+
+  const container = async (name: ContainerStep, extra: { outDir?: 'dist' | 'build' } = {}) => {
+    if (deadline.signal.aborted) throw new ApiError('TIMEOUT');
+    containers = true;
+    const stdout = logbus.lines(id, step);
+    const stderr = logbus.lines(id, step);
+    let code: number | null;
+    try {
+      code = await runContainer(id, dockerRunArgs(id, name, { ...sandbox, ...extra }), deadline.signal, {
+        stdout: stdout.write,
+        stderr: stderr.write,
+      });
+    } finally {
+      stdout.end();
+      stderr.end();
+    }
+    if (deadline.signal.aborted) throw new ApiError('TIMEOUT');
+    if (code !== 0) throw new ApiError('BUILD_FAILED', { step });
+  };
 
   try {
     if (lowMemory) throw new ApiError('LOW_MEMORY');
@@ -48,20 +74,34 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     log(`Unpacking ${row.source_ref}`);
     const zip = join(work, 'upload.zip');
     const { prefix } = await precheckZip(zip);
-    const src = join(work, 'src');
     const unpacked = await extractZip(zip, src, prefix);
     log(`Unpacked ${unpacked.files} files (${kb(unpacked.bytes)})`);
+    if (unpacked.removed.length)
+      log(`Removed ${unpacked.removed.join(', ')}: Ship installs from the npm registry only`);
 
     step = 'detect';
-    // shortcut: M3 serves any folder with an index.html as plain static; M4 adds detect.ts
-    // (Next.js refused, Vite and CRA built) before this point.
-    if (!existsSync(join(src, 'index.html'))) throw new ApiError('UNSUPPORTED');
-    db.prepare(`UPDATE deployments SET framework = 'static' WHERE id = ?`).run(id);
-    log('Plain static site: index.html at the root, nothing to build');
+    const found = await detect(src, log);
+    db.prepare('UPDATE deployments SET framework = ? WHERE id = ?').run(found.framework, id);
+    const out = found.outDir ? join(src, found.outDir) : src;
+
+    if (found.outDir) {
+      await openForContainer(src);
+      step = 'install';
+      setStatus('installing');
+      await container('install');
+      step = 'build';
+      setStatus('building');
+      await container('build');
+      step = 'validate';
+      // No output folder, or a symlink in its place: validateOutput says which, without a release.
+      const root = await lstat(out).catch(() => null);
+      // uid BUILD_UID wrote the output, maybe 0600; make it readable to the API first.
+      if (root?.isDirectory()) await container('release', { outDir: found.outDir });
+    }
 
     step = 'validate';
     setStatus('publishing');
-    const files = await validateOutput(src, 'static', log);
+    const files = await validateOutput(out, found.outDir ? 'built' : 'static', log);
     const bytes = files.reduce((sum, f) => sum + f.size, 0);
     log(`${files.length} files, ${kb(bytes)}`);
 
@@ -72,7 +112,7 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
 
     step = 'publish';
     const published = await publish({
-      srcDir: src,
+      srcDir: out,
       files,
       sitesDir: config.sitesDir,
       id,
@@ -110,6 +150,9 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
        WHERE id = ? AND ended_at IS NULL`,
     ).run(error.code, error.message, Date.now(), id);
   } finally {
+    clearTimeout(timer);
+    // The build container's files belong to BUILD_UID; empty them as that user first.
+    if (containers) await cleanupContainer(id, sandbox);
     await rm(work, { recursive: true, force: true }).catch((err: unknown) => ctx.log.error({ err, id }, 'cleanup failed'));
     db.prepare(`UPDATE build_attempts SET finished_at = ?, outcome = ? WHERE deployment_id = ? AND finished_at IS NULL`).run(
       Date.now(),

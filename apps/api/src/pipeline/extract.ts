@@ -2,7 +2,7 @@
 // rules before a byte is written; the first breach stops everything.
 import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import * as yauzl from 'yauzl';
@@ -15,6 +15,11 @@ const S_IFREG = 0o100000;
 const S_IFDIR = 0o040000;
 // Finder adds this folder of resource forks to every zip it makes; it is never part of a site.
 const MAC_JUNK = '__MACOSX/';
+
+// npm and Yarn config: a project copy could point the registry or a proxy at internal addresses (R6).
+const PACKAGE_MANAGER_CONFIG = new Set(['.npmrc', '.yarnrc', '.yarnrc.yml']);
+/** True for a file extraction must not write (any folder depth). The M6 tar path uses it too. */
+export const isPackageManagerConfig = (rel: string) => PACKAGE_MANAGER_CONFIG.has(basename(rel));
 
 /** The refusal for one entry name and mode, or null when it may be extracted. */
 export function entryRule(name: string, mode: number): ErrorCode | null {
@@ -82,10 +87,11 @@ export async function precheckZip(file: string): Promise<{ prefix: string }> {
   return { prefix: top ? `${top}/` : '' };
 }
 
-/** Extracts into `dest`, counting files and the bytes actually written. */
+/** Extracts into `dest`, counting files and the bytes actually written; `removed` lists the skipped config files. */
 export async function extractZip(file: string, dest: string, prefix: string) {
   let files = 0;
   let bytes = 0;
+  const removed: string[] = [];
   await mkdir(dest, { recursive: true });
   await eachEntry(file, async (entry, zip) => {
     const rel = entry.fileName.slice(prefix.length);
@@ -94,6 +100,10 @@ export async function extractZip(file: string, dest: string, prefix: string) {
     if (!insideBase(dest, target)) throw new ApiError('ZIP_INVALID');
     if (isDir(entry)) {
       await mkdir(target, { recursive: true });
+      return;
+    }
+    if (isPackageManagerConfig(rel)) {
+      removed.push(rel);
       return;
     }
     if (++files > SOURCE_MAX_FILES) throw new ApiError('TOO_MANY_FILES');
@@ -107,5 +117,5 @@ export async function extractZip(file: string, dest: string, prefix: string) {
     // 'wx': a duplicate name never overwrites a file already written.
     await pipeline(await zip.openReadStreamPromise(entry), counter, createWriteStream(target, { flags: 'wx' }));
   });
-  return { files, bytes };
+  return { files, bytes, removed };
 }

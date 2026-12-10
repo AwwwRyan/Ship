@@ -233,12 +233,16 @@ docker run --rm --name ship-build-<id> --pull never
   --read-only --tmpfs /tmp:rw,size=64m
   --user <BUILD_UID>:<BUILD_GID>
   -e HOME=/tmp -e npm_config_cache=/work/.npm-cache -e npm_config_update_notifier=false
+  -e npm_config_registry=https://registry.npmjs.org/
   --mount type=bind,source=<BUILDS_DIR>/<id>/src,target=/work
   -w /work
   <build image>@sha256:<digest>
   npm ci --ignore-scripts --no-audit --no-fund
 ```
-(`npm install --ignore-scripts …` when there is no lockfile.) The build
+Always `npm ci`: a Vite or CRA project without `package-lock.json` (or
+`npm-shrinkwrap.json`) is refused at detect (LOCKFILE_MISSING), because `npm
+install` would fetch URL dependencies while resolving. Extraction never
+writes `.npmrc`, `.yarnrc` or `.yarnrc.yml`. The build
 image is `node:24-bookworm-slim`, pinned by digest (DECISIONS, M4: glibc,
 because many real lockfiles carry only the `linux-x64-gnu` native bindings). `tmpfs` counts against the
 container's memory, so the npm cache lives in `/work`.

@@ -30,6 +30,9 @@ declare module 'fastify' {
 
 export interface ServerOptions {
   logger?: boolean;
+  /** Boot removes leftover `ship-build-*` containers (default true). Tests turn it off so
+   * starting a test server never kills a build another test is running. */
+  bootContainers?: boolean;
   /** Free bytes where builds are written; tests replace it. */
   freeDisk?: () => number;
 }
@@ -111,7 +114,8 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   app.register(deploymentRoutes, { ship });
 
   // Runs before the server accepts requests (listen) or before the first inject.
-  app.addHook('onReady', () => boot(db, config.sitesDir, config.buildsDir));
+  const sandbox = opts.bootContainers === false ? undefined : { uid: config.buildUid, gid: config.buildGid };
+  app.addHook('onReady', () => boot(db, config.sitesDir, config.buildsDir, Date.now(), sandbox, app.log));
   app.addHook('onClose', () => {
     ship.queue.stop();
     db.close();

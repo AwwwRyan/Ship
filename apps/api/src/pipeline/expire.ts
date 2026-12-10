@@ -1,15 +1,27 @@
-// Boot reconciliation (design doc section 9). The 5-minute expiry job comes in M8;
-// leftover containers and cleanup containers in M4.
+// Boot reconciliation (design doc section 9). The 5-minute expiry job comes in M8.
 import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { message } from '@ship/shared';
+import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from '../db.js';
+import { ID_PATTERN } from '../names.js';
+import { cleanupContainer, removeLeftoverContainers } from './sandbox.js';
 
 /**
  * Before listening: rows a restart interrupted end as INTERRUPTED (a redeploy returns to
  * live), SITES_DIR is reconciled with the database (D17), and BUILDS_DIR is emptied.
+ * With `sandbox`, leftover build containers are removed first and each build folder is
+ * emptied by a cleanup container, since the container user owns what a build wrote.
+ * A folder that can't be removed is logged and left, so the API still starts.
  */
-export async function boot(db: Db, sitesDir: string, buildsDir: string, now = Date.now()) {
+export async function boot(
+  db: Db,
+  sitesDir: string,
+  buildsDir: string,
+  now = Date.now(),
+  sandbox?: { uid: number; gid: number },
+  log?: Pick<FastifyBaseLogger, 'warn'>,
+) {
   const interrupted = message('INTERRUPTED');
   db.transaction(() => {
     const busy = `status IN ('queued', 'fetching', 'installing', 'building', 'publishing') AND ended_at IS NULL`;
@@ -23,8 +35,17 @@ export async function boot(db: Db, sitesDir: string, buildsDir: string, now = Da
   })();
 
   await reconcileSites(db, sitesDir);
-  await rm(buildsDir, { recursive: true, force: true });
   await mkdir(buildsDir, { recursive: true });
+  if (sandbox) await removeLeftoverContainers();
+  // Empty it but keep the folder: in production BUILDS_DIR is a mount point (INFRA 5).
+  for (const name of await readdir(buildsDir)) {
+    if (name === 'lost+found') continue;
+    if (sandbox && ID_PATTERN.test(name)) await cleanupContainer(name, { src: join(buildsDir, name, 'src'), ...sandbox });
+    // E.g. Docker down at boot: the cleanup container didn't run and BUILD_UID's files stay.
+    await rm(join(buildsDir, name), { recursive: true, force: true }).catch((err: unknown) =>
+      log?.warn({ err, folder: name }, 'could not empty a leftover build folder'),
+    );
+  }
 }
 
 /**

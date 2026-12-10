@@ -57,11 +57,11 @@ extraction fixtures fail safely, tests pass.
 
 ## M4: Build sandbox
 
-- [ ] Framework detection (static / vite / cra / refused).
-- [ ] Install and build containers with every flag in ARCHITECTURE section 7.
-- [ ] One 5-minute deadline across steps; kill on timeout.
-- [ ] Stream logs into `build_logs` and an in-memory channel.
-- [ ] Restart recovery (mark interrupted, kill leftovers, clean builds dir).
+- [x] Framework detection (static / vite / cra / refused).
+- [x] Install and build containers with every flag in ARCHITECTURE section 7.
+- [x] One 5-minute deadline across steps; kill on timeout.
+- [x] Stream logs into `build_logs` and an in-memory channel.
+- [x] Restart recovery (mark interrupted, kill leftovers, clean builds dir).
 
 **Done when:** `vite-react` and `cra` fixtures build and go live; `nextjs`
 is refused with the right message; the infinite-loop fixture hits the

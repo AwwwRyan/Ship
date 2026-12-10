@@ -1,0 +1,12 @@
+{
+  "name": "infinite-loop-fixture",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Detected as Vite; the build never ends. Ship must stop it at the 5-minute deadline (TIMEOUT).",
+  "scripts": {
+    "build": "node -e \"for (;;) {}\""
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}

@@ -91,6 +91,10 @@ export const ERRORS = {
     message:
       "Ship couldn't find a static site here. It needs an index.html, or a Vite or Create React App project.",
   },
+  LOCKFILE_MISSING: {
+    message:
+      'Ship needs a package-lock.json to install dependencies. Run npm install, commit the lockfile and try again.',
+  },
   LOCKFILE_SOURCE: {
     message:
       'The lockfile points at packages outside the npm registry. Ship only installs from npm.',

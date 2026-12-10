@@ -1,0 +1,12 @@
+{
+  "name": "fork-bomb-fixture",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Detected as Vite; the build starts child processes in a loop. --pids-limit and --memory must contain it.",
+  "scripts": {
+    "build": "node bomb.cjs"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}

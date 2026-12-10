@@ -54,6 +54,10 @@ export async function validateOutput(
     }
   }
 
+  // The root itself: a build could leave `dist` as a symlink to a host folder, which readdir would follow.
+  const root = await lstat(dir).catch(() => null);
+  if (root?.isSymbolicLink()) throw new ApiError('OUTPUT_DISALLOWED', { ext: 'symlink' });
+  if (!root?.isDirectory()) throw new ApiError('NO_INDEX');
   await walk('');
   if (skipped.length) log(`Skipped ${skipped.length} file(s) Ship doesn't host: ${skipped.slice(0, 10).join(', ')}${skipped.length > 10 ? ', …' : ''}`);
   if (!files.some((f) => f.rel === 'index.html')) throw new ApiError('NO_INDEX');

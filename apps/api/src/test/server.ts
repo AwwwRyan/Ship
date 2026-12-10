@@ -20,7 +20,7 @@ export async function testServer(config: Partial<Config> = {}, opts: ServerOptio
     appOrigin: APP_ORIGIN,
     ...config,
   };
-  const app = buildServer(full, { logger: false, freeDisk: () => 1e12, ...opts });
+  const app = buildServer(full, { logger: false, freeDisk: () => 1e12, bootContainers: false, ...opts });
   // Fastify loads hundreds of modules lazily on first ready; do it here, not inside a test's timeout.
   await app.ready();
   return {
