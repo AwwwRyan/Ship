@@ -3,7 +3,8 @@ import type { ErrorCode } from './errors.js';
 import type { Status, Step } from './status.js';
 
 export type SourceType = 'repo' | 'github' | 'zip';
-export type Framework = 'static' | 'vite' | 'cra';
+/** `next` is only recorded on a refused build (Next.js isn't supported). */
+export type Framework = 'static' | 'vite' | 'cra' | 'next';
 
 export interface ErrorBody {
   error: {

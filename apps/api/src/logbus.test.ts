@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOG_LINE_MAX_CHARS, LOG_MAX_LINES, type LineEvent } from '@ship/shared';
 import { openDb, type Db } from './db.js';
 import { LogBus } from './logbus.js';
@@ -75,5 +75,27 @@ describe('LogBus', () => {
     const again = new LogBus(db);
     again.write('a', 'fetch', 'two');
     expect(stored().map((l) => l.seq)).toEqual([1, 2]);
+  });
+
+  describe('heartbeat', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('writes a line after every 15 s of quiet, and output resets the wait', () => {
+      const beat = bus.heartbeat('a', 'install', 'installing');
+      vi.advanceTimersByTime(14_000);
+      expect(stored()).toEqual([]);
+      vi.advanceTimersByTime(1_000);
+      expect(stored()).toEqual([{ seq: 1, step: 'install', line: 'still installing… 15 s' }]);
+      vi.advanceTimersByTime(10_000);
+      beat.touch(); // output at 25 s
+      vi.advanceTimersByTime(14_000);
+      expect(stored()).toHaveLength(1);
+      vi.advanceTimersByTime(1_000);
+      expect(stored()[1]!.line).toBe('still installing… 40 s');
+      beat.stop();
+      vi.advanceTimersByTime(60_000);
+      expect(stored()).toHaveLength(2);
+    });
   });
 });

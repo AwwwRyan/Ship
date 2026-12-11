@@ -131,6 +131,12 @@ describe('static zip deploy (M3 done-when)', () => {
     buildsEmpty();
   });
 
+  it('records a refused Next.js app as framework next, for its Cargo field', async () => {
+    const res = await upload(makeZip(fixtureEntries('nextjs')), { name: 'nextjs-fixture' });
+    const d = await settle(res.json<CreateDeploymentResponse>().id);
+    expect(d).toMatchObject({ status: 'failed', framework: 'next', error: { code: 'UNSUPPORTED_NEXT', step: 'detect' } });
+  });
+
   it('fails with LOW_MEMORY when the memory wait runs out (D19), freeing the in-flight slot', async () => {
     const ship = server.app.ship;
     const real = ship.queue;

@@ -29,6 +29,14 @@ async function shoot(page: Page, name: string) {
     // Let the landing → build view transition (and any stamp thunk) finish first.
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     await page.evaluate(() => new Promise(requestAnimationFrame));
+    const log = page.locator('.log__body');
+    if (await log.count()) {
+      // Untouched, the log stays on its last line at every width.
+      await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeHidden();
+      await expect
+        .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+        .toBeLessThan(2);
+    }
     await page.screenshot({ path: join(SHOTS, `${name}-${width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -119,7 +127,10 @@ test('static zip: landing → build view → LIVE → the site opens with its ba
 test('cra zip builds in the sandbox and renders under the CSP sandbox', async ({ page }) => {
   const id = await ship(page, 'cra', 'cra-fixture');
   // Mid-build: the install step streams for a while.
-  await expect(page.locator('.log__status')).toHaveText(/Installing|Building/, { timeout: 60_000 });
+  // The header times the current step; shoot once it has run a while (heartbeats come after 15 s of quiet).
+  await expect(page.locator('.log__status')).toHaveText(/^(Installing dependencies|Building) · (0:[2-5]\d|[1-9]\d*:\d\d)$/, {
+    timeout: 90_000,
+  });
   await expect(page.locator('.manifest')).toHaveAttribute('data-active', 'true');
   await expect(page.locator('.log__line[data-current]')).toHaveCount(1);
   await shoot(page, 'building');
@@ -127,6 +138,8 @@ test('cra zip builds in the sandbox and renders under the CSP sandbox', async ({
   await expect(stamp(page)).toHaveText('LIVE', { timeout: BUILD_MS });
   await expect(page.locator('.manifest')).not.toHaveAttribute('data-active');
   await shoot(page, 'live');
+  // npm's warnings stay in the log, in the muted color.
+  await expect(page.locator('.log__line[data-muted]').filter({ hasText: /^.*npm warn/ }).first()).toBeAttached();
   await checkSite(page, id, 'cra fixture');
 });
 
@@ -141,6 +154,7 @@ test('a failed build marks its step, and Try again returns to the zip form', asy
   await expect(stamp(page)).toHaveText('FAILED', { timeout: 60_000 });
   await expect(page.locator('.manifest__reason')).toHaveText(/^Next\.js apps aren't supported yet/);
   await expect(page.locator('.log__status')).toHaveText('Failed at detect');
+  await expect(page.locator('.manifest__field').filter({ hasText: 'Cargo' })).toContainText('Next.js');
   await expect(page.locator('.log__line[data-failed]').last()).toHaveAttribute('data-error', 'true');
   await shoot(page, 'failed');
 

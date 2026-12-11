@@ -216,3 +216,14 @@ Decisions made in the design doc where the earlier docs were silent:
 | `parseRepoUrl` lives in `packages/shared`; the Repo URL tab checks the format and, until M6, says "Repo deploys come next" instead of deploying | M6's API check reuses the same parser; no fake behaviour before then |
 | Try again on a failed zip returns to the Upload tab with the project name (the label minus `-<id>`) | CUJ 3: the zip was deleted and must be picked again |
 | The build view has a visually hidden `h1` ("Shipment <label>"); in-app navigation moves focus to `<main>`, the first load doesn't | Impeccable audit; StrictMode ran the focus effect twice and stole focus from the skip link |
+
+## M5 polish (2026-12-11)
+
+| Decision | Why |
+|---|---|
+| A silent install or build step gets a stored "still installing… 45 s" line after every 15 s without output (`LogBus.heartbeat`); it counts toward the normal 2,000-line cap and nothing else | Long `npm ci` pauses looked like a hang; stored, so `/d/:id` and reconnects show the same log |
+| Install and build start with a log line naming the command (`npm ci --ignore-scripts`, `npm run build · network none`) | The header's step timer counts from the step's first line, which must exist before the container prints anything |
+| The step timer ticks in its own component, outside the `aria-live` status text | A per-second tick would re-render up to 2,000 rows and be read aloud every second |
+| Lines starting `npm warn` and heartbeat lines use `--console-muted` (about 7.2:1 on the log panel) | Kept for the record, de-emphasised so errors stand out |
+| The log body sets `overflow-anchor: none` and re-pins to the bottom on resize | Chrome's scroll anchoring moved `scrollTop` when rows rewrapped at 390/360 px, which un-pinned the log and showed "Jump to latest" |
+| `framework` can be `next`, recorded only when detect refuses a Next.js app; Cargo reads "Next.js", Build reads "None" | Shows what Ship found instead of "Unknown" |

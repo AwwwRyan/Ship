@@ -10,6 +10,20 @@ const clock = (at: number) => {
 
 const IN_PROGRESS = new Set(['queued', 'fetching', 'installing', 'building', 'publishing']);
 
+// De-emphasised, still kept: npm's warnings and Ship's own "still installing… 45 s" heartbeats.
+const MUTED = /^npm warn|^still \w+… \d+ s$/i;
+
+/** m:ss since the current step's first line, ticking on its own so the log doesn't re-render. */
+function Elapsed({ since, clockOffset }: { since: number; clockOffset: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const s = Math.max(0, Math.floor((now + clockOffset - since) / 1000));
+  return <span className="log__elapsed"> · {Math.floor(s / 60)}:{pad(s % 60)}</span>;
+}
+
 /** One sentence for the polite live region: changes only when the status does, never per line. */
 function statusText(d: PublicDeployment | null, waiting?: 'memory'): string {
   if (!d) return 'Connecting';
@@ -43,15 +57,19 @@ export function BuildLog({
   deployment,
   waiting,
   lines,
+  clockOffset,
 }: {
   deployment: PublicDeployment | null;
   waiting?: 'memory';
   lines: LineEvent[];
+  clockOffset: number;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
+  const pinnedRef = useRef(true);
   const running = !!deployment && IN_PROGRESS.has(deployment.status);
   const failedStep = deployment?.status === 'failed' ? (deployment.error?.step ?? null) : null;
+  const stepStart = running && deployment?.step ? lines.find((l) => l.step === deployment.step)?.at : undefined;
 
   // Follow new lines while the reader is at the bottom.
   useLayoutEffect(() => {
@@ -62,9 +80,20 @@ export function BuildLog({
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const onScroll = () => setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+    const onScroll = () => {
+      pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      setPinned(pinnedRef.current);
+    };
+    // Rows rewrap when the panel's size changes (rotation, resize): stay on the last line if we were there.
+    const stick = new ResizeObserver(() => {
+      if (pinnedRef.current) el.scrollTop = el.scrollHeight;
+    });
+    stick.observe(el);
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    return () => {
+      stick.disconnect();
+      el.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   return (
@@ -74,8 +103,9 @@ export function BuildLog({
           <span className="log__dot" aria-hidden="true" />
           build log
         </h2>
-        <p className="log__status" aria-live="polite">
-          {statusText(deployment, waiting)}
+        <p className="log__status">
+          <span aria-live="polite">{statusText(deployment, waiting)}</span>
+          {stepStart !== undefined && <Elapsed key={stepStart} since={stepStart} clockOffset={clockOffset} />}
         </p>
         <p className="log__resources">512 MB · 1 cpu · no network during build</p>
       </header>
@@ -93,6 +123,7 @@ export function BuildLog({
                   key={line.seq}
                   className="log__line"
                   data-current={(running && last) || undefined}
+                  data-muted={MUTED.test(line.text) || undefined}
                   data-failed={(failedStep !== null && line.step === failedStep) || undefined}
                   data-error={(failedStep !== null && last) || undefined}
                 >
@@ -117,6 +148,7 @@ export function BuildLog({
           onClick={() => {
             const el = scroller.current;
             if (el) el.scrollTop = el.scrollHeight;
+            pinnedRef.current = true;
             setPinned(true);
           }}
         >

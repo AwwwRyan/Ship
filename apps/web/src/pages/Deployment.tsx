@@ -10,7 +10,12 @@ import { useDeployment } from '../hooks/useDeployment';
 import { getToken } from '../tokens';
 import './Deployment.css';
 
-const CARGO: Record<Framework, string> = { static: 'Plain static', vite: 'Vite', cra: 'Create React App' };
+const CARGO: Record<Framework, string> = {
+  static: 'Plain static',
+  vite: 'Vite',
+  cra: 'Create React App',
+  next: 'Next.js',
+};
 const ENDED = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const IN_PROGRESS = new Set(['queued', 'fetching', 'installing', 'building', 'publishing']);
 
@@ -59,7 +64,7 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
                 build={
                   d.framework === 'static'
                     ? 'No build step'
-                    : d.framework
+                    : d.framework && d.framework !== 'next'
                       ? 'Sealed · no network'
                       : running
                         ? 'Pending'
@@ -94,7 +99,7 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
               </div>
             )}
           </div>
-          <BuildLog deployment={d} waiting={d?.waiting} lines={lines} />
+          <BuildLog deployment={d} waiting={d?.waiting} lines={lines} clockOffset={clockOffset} />
         </div>
       </main>
       {token && (

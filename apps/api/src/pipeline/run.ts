@@ -56,13 +56,23 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     containers = true;
     const stdout = logbus.lines(id, step);
     const stderr = logbus.lines(id, step);
+    const long = name === 'install' || name === 'build';
+    if (long) log(name === 'install' ? 'npm ci --ignore-scripts' : 'npm run build · network none');
+    const beat = long ? logbus.heartbeat(id, step, name === 'install' ? 'installing' : 'building') : null;
     let code: number | null;
     try {
       code = await runContainer(id, dockerRunArgs(id, name, { ...sandbox, ...extra }), deadline.signal, {
-        stdout: stdout.write,
-        stderr: stderr.write,
+        stdout: (chunk) => {
+          beat?.touch();
+          stdout.write(chunk);
+        },
+        stderr: (chunk) => {
+          beat?.touch();
+          stderr.write(chunk);
+        },
       });
     } finally {
+      beat?.stop();
       stdout.end();
       stderr.end();
     }
@@ -149,10 +159,12 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     const error = err instanceof ApiError ? err : new ApiError('BUILD_FAILED', { step });
     if (!(err instanceof ApiError)) ctx.log.error({ err, id }, 'pipeline error');
     log(error.message);
+    // A refused Next.js app still shows what was detected in its Cargo field.
     db.prepare(
-      `UPDATE deployments SET status = 'failed', error_code = ?, error_message = ?, ended_at = ?
+      `UPDATE deployments SET status = 'failed', error_code = ?, error_message = ?, ended_at = ?,
+         framework = CASE WHEN ? = 'UNSUPPORTED_NEXT' THEN 'next' ELSE framework END
        WHERE id = ? AND ended_at IS NULL`,
-    ).run(error.code, error.message, Date.now(), id);
+    ).run(error.code, error.message, Date.now(), error.code, id);
     logbus.changed();
   } finally {
     clearTimeout(timer);

@@ -9,6 +9,8 @@ import type { Db } from './db.js';
 const RAW_LINE_MAX = LOG_LINE_MAX_CHARS * 2;
 // Not a deployment id (ids are 4 characters), so it can share the emitter.
 const CHANGED = 'changed';
+// A silent step gets one heartbeat line per this much quiet.
+export const HEARTBEAT_MS = 15_000;
 const TRUNCATED = 'Log truncated: later output is not shown.';
 
 export class LogBus {
@@ -69,6 +71,27 @@ export class LogBus {
   subscribe(id: string, fn: (line: LineEvent) => void): () => void {
     this.events.on(id, fn);
     return () => this.events.off(id, fn);
+  }
+
+  /**
+   * While a long step prints nothing, writes "still <verb>… <n> s" after every 15 s of quiet.
+   * A normal stored line, so /d/:id shows it and the line cap counts it. `touch` on output.
+   */
+  heartbeat(id: string, step: Step, verb: string) {
+    const start = Date.now();
+    let last = start;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (now - last < HEARTBEAT_MS) return;
+      last = now;
+      this.write(id, step, `still ${verb}… ${Math.round((now - start) / 1000)} s`);
+    }, 1000);
+    return {
+      touch: () => {
+        last = Date.now();
+      },
+      stop: () => clearInterval(timer),
+    };
   }
 
   /** Something about some deployment changed (status, queue positions); streams re-read their row. */

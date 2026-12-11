@@ -57,6 +57,8 @@
   overflow: auto;
   height: clamp(320px, calc(100vh - 220px), 720px);
   padding: var(--s-3) 0;
+  /* Chrome's scroll anchoring moves scrollTop when rows rewrap, which reads as "scrolled up". */
+  overflow-anchor: none;
   scrollbar-color: var(--console-line) transparent;
 }
 
@@ -95,6 +97,15 @@
 .log__text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.log__line[data-muted] .log__text {
+  color: var(--console-muted);
+}
+
+.log__elapsed {
+  color: var(--console-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .log__line[data-current] .log__text,
