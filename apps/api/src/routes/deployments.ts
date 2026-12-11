@@ -72,7 +72,7 @@ export function toPublic(ship: Ship, row: DeploymentRow): PublicDeployment {
   };
 }
 
-function findRow(ship: Ship, id: string): DeploymentRow {
+export function findRow(ship: Ship, id: string): DeploymentRow {
   const row = ID_PATTERN.test(id)
     ? (ship.db.prepare('SELECT * FROM deployments WHERE id = ?').get(id) as DeploymentRow | undefined)
     : undefined;
@@ -174,6 +174,7 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
         await rm(join(config.buildsDir, row.id), { recursive: true, force: true });
       }
       if (row.live_at !== null) await rm(join(config.sitesDir, row.label), { recursive: true, force: true });
+      ship.logbus.changed();
     }
     return toPublic(ship, findRow(ship, row.id));
   });

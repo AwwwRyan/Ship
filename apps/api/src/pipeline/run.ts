@@ -36,8 +36,10 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
   if (!row || row.ended_at !== null) return;
 
   // Every write is guarded by ended_at, so a scuttle during the run always wins.
-  const setStatus = (status: Status) =>
+  const setStatus = (status: Status) => {
     db.prepare('UPDATE deployments SET status = ? WHERE id = ? AND ended_at IS NULL').run(status, id);
+    logbus.changed();
+  };
   let step: Step = 'fetch';
   const log = (text: string) => logbus.write(id, step, text);
   const work = join(config.buildsDir, id);
@@ -82,6 +84,7 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     step = 'detect';
     const found = await detect(src, log);
     db.prepare('UPDATE deployments SET framework = ? WHERE id = ?').run(found.framework, id);
+    logbus.changed();
     const out = found.outDir ? join(src, found.outDir) : src;
 
     if (found.outDir) {
@@ -141,6 +144,7 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     }
     outcome = 'live';
     log(`Live at ${ctx.siteUrl(row.label)}`);
+    logbus.changed(); // after the last line: streams close on LIVE
   } catch (err) {
     const error = err instanceof ApiError ? err : new ApiError('BUILD_FAILED', { step });
     if (!(err instanceof ApiError)) ctx.log.error({ err, id }, 'pipeline error');
@@ -149,6 +153,7 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
       `UPDATE deployments SET status = 'failed', error_code = ?, error_message = ?, ended_at = ?
        WHERE id = ? AND ended_at IS NULL`,
     ).run(error.code, error.message, Date.now(), id);
+    logbus.changed();
   } finally {
     clearTimeout(timer);
     // The build container's files belong to BUILD_UID; empty them as that user first.

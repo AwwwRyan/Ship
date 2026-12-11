@@ -193,3 +193,14 @@ Decisions made in the design doc where the earlier docs were silent:
 | Vite and CRA need `package-lock.json` or `npm-shrinkwrap.json`; without one the build is refused at detect as LOCKFILE_MISSING (new SPEC 12 copy), and install is always `npm ci` (Aryan, M4 review). Overrides SPEC 4's "npm install when there is no lockfile" | `npm install`, even `--package-lock-only`, fetches URL dependencies of sub-dependencies while resolving, so the SSRF would happen before any check. `npm-shrinkwrap.json` is accepted because `npm ci` uses it and it gets the same source check |
 | Boot logs a build folder it can't remove and carries on (M4 review) | With Docker down at boot the cleanup container can't run, `rm` hits BUILD_UID's files, and a throw would keep the API from starting under systemd's restarts |
 | The Docker integration test builds in `<BUILDS_DIR>-test`, a sibling of the dev builds folder (M4 review) | A dev server's boot (`node --watch` restarts it often) empties `BUILDS_DIR`, which would break a running test or, with a crashed test's leftovers, the boot |
+
+## Milestone 5 (2026-12-11)
+
+| Decision | Why |
+|---|---|
+| SSE sends stored lines in pages of 200 (`.all()` with `seq >`), waiting for `drain` between pages, instead of one `.iterate()` | An open better-sqlite3 iterator blocks every other query on the connection; waiting for `drain` while it is open would make the running build's log writes throw |
+| Status events come from a `changed()` signal on `LogBus` (run.ts status writes, the queue's `onChange`, scuttle); each stream re-reads its row and sends only when it differs | One emitter for lines and status; queue positions change for every waiting job at once |
+| A stream ends after `done`, sent once the status is `live`, `failed`, `departed` or `scuttled`; the pipeline signals LIVE after its "Live at" line | Nothing more happens to the build after that; the countdown runs in the browser |
+| A `Last-Event-ID` past the stored lines sends `reset` and the whole log (`shortcut:` in `events.ts` until redeploy adds attempts in M8) | `build_logs` has no attempt column yet |
+| SSE responses send `Connection: close`, and a `preClose` hook ends open streams | Without both, `app.close()` waited forever on open streams (found in tests; a systemd restart would hang until SIGKILL) |
+| An over-cap stream gets an empty 503; the web app reconnects itself after a closed EventSource | EventSource doesn't retry on an HTTP error, only on a dropped connection; a dev API restart (`node --watch`) also closes it |

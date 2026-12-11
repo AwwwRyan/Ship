@@ -7,6 +7,8 @@ import type { Db } from './db.js';
 
 // Raw characters kept per line before ANSI codes are stripped; the rest of a longer line is dropped.
 const RAW_LINE_MAX = LOG_LINE_MAX_CHARS * 2;
+// Not a deployment id (ids are 4 characters), so it can share the emitter.
+const CHANGED = 'changed';
 const TRUNCATED = 'Log truncated: later output is not shown.';
 
 export class LogBus {
@@ -67,6 +69,16 @@ export class LogBus {
   subscribe(id: string, fn: (line: LineEvent) => void): () => void {
     this.events.on(id, fn);
     return () => this.events.off(id, fn);
+  }
+
+  /** Something about some deployment changed (status, queue positions); streams re-read their row. */
+  changed() {
+    this.events.emit(CHANGED);
+  }
+
+  onChange(fn: () => void): () => void {
+    this.events.on(CHANGED, fn);
+    return () => this.events.off(CHANGED, fn);
   }
 
   /** Forgets the in-memory line count once a run ends. */

@@ -14,6 +14,7 @@ import { boot } from './pipeline/expire.js';
 import { runDeployment, type RunContext } from './pipeline/run.js';
 import { memAvailableMb, Queue } from './queue.js';
 import { deploymentRoutes } from './routes/deployments.js';
+import { eventRoutes } from './routes/events.js';
 import { statsRoutes } from './routes/stats.js';
 
 export interface Ship extends RunContext {
@@ -80,6 +81,7 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
         ? () => (memAvailableMb() ?? Infinity) >= minMb
         : undefined,
     memoryMaxWaitMs: BUILD_MEMORY_WAIT_MAX_MS,
+    onChange: () => ship.logbus.changed(),
   });
 
   app.decorate('ship', ship);
@@ -112,6 +114,7 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   app.register(multipart, { throwFileSizeLimit: false });
   app.register(statsRoutes, { ship });
   app.register(deploymentRoutes, { ship });
+  app.register(eventRoutes, { ship });
 
   // Runs before the server accepts requests (listen) or before the first inject.
   const sandbox = opts.bootContainers === false ? undefined : { uid: config.buildUid, gid: config.buildGid };
