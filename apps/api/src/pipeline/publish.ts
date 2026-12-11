@@ -78,6 +78,8 @@ export function badgeTag(appOrigin: string, id: string, expiresAt: number): stri
  * Copies `files` from `srcDir` to `<sitesDir>/.incoming-<id>/` with explicit modes, badge in
  * every HTML file; then, if `stillWanted()` (re-reads the row: not scuttled, not expired),
  * renames it to `<sitesDir>/<label>`. Returns false when the build was discarded.
+ * `replace` (a redeploy, section 4.1): the live folder moves to `.old-<id>-<ts>` first and is
+ * deleted after; if the new folder can't move in, the old one moves back.
  */
 export async function publish(opts: {
   srcDir: string;
@@ -86,6 +88,7 @@ export async function publish(opts: {
   id: string;
   label: string;
   badge: string;
+  replace?: boolean;
   stillWanted: () => boolean;
 }): Promise<boolean> {
   const incoming = join(opts.sitesDir, `.incoming-${opts.id}`);
@@ -113,7 +116,20 @@ export async function publish(opts: {
       await rm(incoming, { recursive: true, force: true });
       return false;
     }
-    await rename(incoming, join(opts.sitesDir, opts.label));
+    const live = join(opts.sitesDir, opts.label);
+    if (!opts.replace) {
+      await rename(incoming, live);
+      return true;
+    }
+    const old = join(opts.sitesDir, `.old-${opts.id}-${Date.now()}`);
+    await rename(live, old);
+    try {
+      await rename(incoming, live);
+    } catch (err) {
+      await rename(old, live);
+      throw err;
+    }
+    await rm(old, { recursive: true, force: true });
     return true;
   } catch (err) {
     await rm(incoming, { recursive: true, force: true });

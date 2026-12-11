@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, statfsSync } from 'node:fs';
 import Fastify, { type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -12,9 +11,10 @@ import { ApiError } from './errors.js';
 import { GitHub } from './github.js';
 import { hashIp, type Person } from './identity.js';
 import { LogBus } from './logbus.js';
-import { boot } from './pipeline/expire.js';
+import { boot, runExpiry } from './pipeline/expire.js';
 import { runDeployment, type RunContext } from './pipeline/run.js';
 import { memAvailableMb, Queue } from './queue.js';
+import { adminRoutes } from './routes/admin.js';
 import { authRoutes, readSession } from './routes/auth.js';
 import { deploymentRoutes } from './routes/deployments.js';
 import { eventRoutes } from './routes/events.js';
@@ -41,7 +41,6 @@ export interface ServerOptions {
   freeDisk?: () => number;
 }
 
-const digest = (text: string) => createHash('sha256').update(text).digest();
 
 export function buildServer(config: Config, opts: ServerOptions = {}) {
   const app = Fastify({
@@ -93,13 +92,11 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   if (config.devServeSites) devSites(app, config);
 
   // Origin rule (D1): deployed sites are same-site with the app, so SameSite alone isn't enough.
-  const adminDigest = config.adminToken ? digest(config.adminToken) : null;
-  const isAdmin = (req: FastifyRequest) => {
-    const auth = req.headers.authorization;
-    return !!adminDigest && !!auth?.startsWith('Bearer ') && timingSafeEqual(digest(auth.slice(7)), adminDigest);
-  };
+  // Admin routes (matched route, not the raw URL) are curl's: their own hook demands the bearer token.
+  // No matched route runs nothing but the 404.
   app.addHook('onRequest', async (req) => {
-    if (req.method === 'GET' || req.method === 'HEAD' || isAdmin(req)) return;
+    const route = req.routeOptions.url;
+    if (req.method === 'GET' || req.method === 'HEAD' || !route || route.startsWith('/api/admin/')) return;
     if (req.headers.origin !== config.appOrigin) throw new ApiError('BAD_ORIGIN');
   });
 
@@ -122,11 +119,27 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   app.register(statsRoutes, { ship });
   app.register(deploymentRoutes, { ship });
   app.register(eventRoutes, { ship });
+  app.register(adminRoutes, { ship });
 
-  // Runs before the server accepts requests (listen) or before the first inject.
+  // Runs before the server accepts requests (listen) or before the first inject: boot, then the
+  // expiry job once and every 5 minutes after (section 9). A run never overlaps the one before.
   const sandbox = opts.bootContainers === false ? undefined : { uid: config.buildUid, gid: config.buildGid };
-  app.addHook('onReady', () => boot(db, config.sitesDir, config.buildsDir, Date.now(), sandbox, app.log));
+  let expiring = false;
+  const expiry = async () => {
+    if (expiring) return;
+    expiring = true;
+    await runExpiry(ship, Date.now(), sandbox)
+      .catch((err: unknown) => app.log.error({ err }, 'expiry job failed'))
+      .finally(() => (expiring = false));
+  };
+  let timer: NodeJS.Timeout | undefined;
+  app.addHook('onReady', async () => {
+    await boot(db, config.sitesDir, config.buildsDir, Date.now(), sandbox, app.log);
+    await expiry();
+    timer = setInterval(expiry, config.expiryIntervalMs).unref();
+  });
   app.addHook('onClose', () => {
+    clearInterval(timer);
     ship.queue.stop();
     db.close();
   });

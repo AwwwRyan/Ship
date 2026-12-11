@@ -3,7 +3,7 @@ import { createWriteStream, mkdirSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   DEMO_REPO,
   parseRepoUrl,
@@ -20,6 +20,7 @@ import {
 import { ApiError } from '../errors.js';
 import { admit, checkLimits } from '../limits.js';
 import { ID_PATTERN, isValidBranch, newLabel, normalizeRoot, projectName } from '../names.js';
+import { endDeployment } from '../pipeline/expire.js';
 import { precheckZip } from '../pipeline/extract.js';
 import { formatSourceRef, parseSourceRef, type RepoSource } from '../pipeline/fetch.js';
 import type { Ship } from '../server.js';
@@ -240,24 +241,57 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
     toPublic(ship, findRow(ship, req.params.id)),
   );
 
-  // Scuttle (SPEC 10): frees the slot and deletes the files at once.
-  app.delete<{ Params: { id: string } }>('/api/deployments/:id', async (req): Promise<PublicDeployment> => {
+  /** The row, if the request carries its manage token (SPEC 10); FORBIDDEN otherwise. */
+  const owned = (req: FastifyRequest<{ Params: { id: string } }>) => {
     const row = findRow(ship, req.params.id);
     const token = req.headers['x-manage-token'];
     const given = sha256(typeof token === 'string' ? token : '');
     if (!timingSafeEqual(given, Buffer.from(row.manage_token_hash, 'hex'))) throw new ApiError('FORBIDDEN');
+    return row;
+  };
 
-    if (row.ended_at === null) {
-      const now = Date.now();
-      db.prepare(`UPDATE deployments SET status = 'scuttled', ended_at = ? WHERE id = ? AND ended_at IS NULL`).run(now, row.id);
-      // A queued job never runs; a running one sees ended_at and discards its build.
-      if (ship.queue.remove(row.id)) {
-        db.prepare(`UPDATE build_attempts SET finished_at = ?, outcome = 'cancelled' WHERE deployment_id = ? AND finished_at IS NULL`).run(now, row.id);
-        await rm(join(config.buildsDir, row.id), { recursive: true, force: true });
-      }
-      if (row.live_at !== null) await rm(join(config.sitesDir, row.label), { recursive: true, force: true });
-      ship.logbus.changed();
-    }
+  // Scuttle (SPEC 10): frees the slot and deletes the files at once. Already ended: unchanged (200).
+  app.delete<{ Params: { id: string } }>('/api/deployments/:id', async (req): Promise<PublicDeployment> => {
+    const row = owned(req);
+    await endDeployment(ship, row.id, 'scuttled');
     return toPublic(ship, findRow(ship, row.id));
   });
+
+  // Redeploy in place (section 4.1, Q5): fetch the same repo again; the old version stays live and
+  // the expiry doesn't move. Uses a build attempt but no new slot.
+  app.post<{ Params: { id: string } }>(
+    '/api/deployments/:id/redeploy',
+    { config: { rateLimit: { max: 10, timeWindow: 60_000 } } },
+    async (req): Promise<PublicDeployment> => {
+      const row = owned(req);
+      if (row.source_type === 'zip') throw new ApiError('REDEPLOY_ZIP');
+      if (row.live_at === null || row.ended_at !== null) throw new ApiError('NOT_LIVE');
+      // Already redeploying (maybe from another network, which the person check below wouldn't see).
+      if (row.status !== 'live') throw new ApiError('BUILD_IN_FLIGHT', {}, { id: row.id });
+      const person = ship.person(req);
+      checkLimits(db, person, Date.now(), ship.freeDisk(), false);
+
+      db.transaction(() => {
+        const now = Date.now();
+        checkLimits(db, person, now, ship.freeDisk(), false);
+        const queued = db
+          .prepare(
+            `UPDATE deployments SET status = 'queued', error_code = NULL, error_message = NULL
+             WHERE id = ? AND status = 'live' AND ended_at IS NULL`,
+          )
+          .run(row.id).changes;
+        if (!queued) throw new ApiError('NOT_LIVE');
+        db.prepare(
+          `INSERT INTO build_attempts (deployment_id, owner_ip_hash, owner_github_id, started_at)
+           VALUES (@id, @ipHash, @githubId, @now)`,
+        ).run({ id: row.id, ...person, now });
+        db.prepare('DELETE FROM build_logs WHERE deployment_id = ?').run(row.id);
+      }).immediate();
+
+      mkdirSync(join(config.buildsDir, row.id), { recursive: true });
+      ship.logbus.reset(row.id);
+      ship.queue.push(row.id, isDemo(parseSourceRef(row.source_ref)));
+      return toPublic(ship, findRow(ship, row.id));
+    },
+  );
 }

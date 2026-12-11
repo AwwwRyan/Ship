@@ -67,6 +67,11 @@ async function stream(id: string, initial: (events: Event[]) => boolean, headers
 }
 
 const write = (id: string, text: string) => server.app.ship.logbus.write(id, 'build', text);
+/** A new build attempt for the row (as a redeploy adds); event ids start with its id. */
+const attempt = (id: string) =>
+  server.app.ship.db
+    .prepare(`INSERT INTO build_attempts (deployment_id, owner_ip_hash, started_at) VALUES (?, 'h', 0)`)
+    .run(id).lastInsertRowid;
 const texts = (events: Event[]) => events.filter((e) => e.event === 'line').map((e) => e.data.text);
 const has = (event: string) => (events: Event[]) => events.some((e) => e.event === event);
 
@@ -78,7 +83,7 @@ describe('GET /api/deployments/:id/events', () => {
     const s = await stream(id, has('status'));
     const first = await s.next();
     expect(first.map((e) => e.event)).toEqual(['line', 'line', 'status']);
-    expect(first[0]).toMatchObject({ id: '1', data: { seq: 1, step: 'build', text: 'one' } });
+    expect(first[0]).toMatchObject({ id: '0-1', data: { seq: 1, step: 'build', text: 'one' } });
     expect(first[2]!.data).toMatchObject({ id, status: 'building', serverNow: expect.any(Number) });
 
     write(id, 'three');
@@ -99,16 +104,35 @@ describe('GET /api/deployments/:id/events', () => {
   it('resumes after Last-Event-ID', async () => {
     const id = insert('failed');
     for (const t of ['a', 'b', 'c']) write(id, t);
-    const events = await (await stream(id, () => false, { 'last-event-id': '2' })).next();
+    const events = await (await stream(id, () => false, { 'last-event-id': '0-2' })).next();
     expect(texts(events)).toEqual(['c']);
   });
 
-  it('ignores an id from an older log and starts over with reset', async () => {
+  it('starts over with reset for an id from an earlier attempt, or one it cannot read', async () => {
     const id = insert('failed');
     write(id, 'a');
-    const events = await (await stream(id, () => false, { 'last-event-id': '40' })).next();
-    expect(events[0]!.event).toBe('reset');
-    expect(texts(events)).toEqual(['a']);
+    const now = attempt(id); // a redeploy's attempt
+    for (const last of ['0-1', '40']) {
+      const events = await (await stream(id, () => false, { 'last-event-id': last })).next();
+      expect(events[0]!.event).toBe('reset');
+      expect(events[1]).toMatchObject({ event: 'line', id: `${now}-1` });
+    }
+  });
+
+  it('sends reset when a redeploy starts the log over mid-stream', async () => {
+    const id = insert();
+    write(id, 'old run');
+    const s = await stream(id, has('status'));
+    await s.next();
+    const now = attempt(id);
+    server.app.ship.db.prepare('DELETE FROM build_logs WHERE deployment_id = ?').run(id);
+    server.app.ship.logbus.reset(id);
+    write(id, 'new run');
+    s.until = (events) => texts(events).includes('new run');
+    const events = await s.next();
+    expect(events.map((e) => e.event)).toEqual(['line', 'status', 'reset', 'line']);
+    expect(events.at(-1)).toMatchObject({ id: `${now}-1`, data: { seq: 1, text: 'new run' } });
+    s.close();
   });
 
   it('refuses a 21st stream from one IP with 503', async () => {

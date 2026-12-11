@@ -26,8 +26,11 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
   const page = db.prepare(
     'SELECT seq, at, step, line AS text FROM build_logs WHERE deployment_id = ? AND seq > ? ORDER BY seq LIMIT ?',
   );
-  const maxSeq = db.prepare('SELECT max(seq) seq FROM build_logs WHERE deployment_id = ?');
   const readRow = db.prepare('SELECT * FROM deployments WHERE id = ?');
+  // Event ids are `<attempt>-<seq>`: a redeploy starts the log at 1 again (section 4.1). Attempts
+  // are purged after 24 h, so an old live site may have none: 0.
+  const attemptOf = db.prepare('SELECT max(id) id FROM build_attempts WHERE deployment_id = ?');
+  const currentAttempt = (id: string) => (attemptOf.get(id) as { id: number | null }).id ?? 0;
 
   app.get<{ Params: { id: string } }>('/api/deployments/:id/events', async (req, reply) => {
     const { id } = findRow(ship, req.params.id); // 404 before the stream opens
@@ -42,18 +45,28 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'close' });
 
     const closed = new AbortController();
-    let lastSeq = Number(req.headers['last-event-id']) || 0;
+    let attempt = currentAttempt(id);
+    const lastId = /^(\d+)-(\d+)$/.exec(String(req.headers['last-event-id'] ?? ''));
+    // A Last-Event-ID from an earlier attempt (or an unknown form): send the whole log after a reset.
+    const stale = req.headers['last-event-id'] !== undefined && Number(lastId?.[1]) !== attempt;
+    let lastSeq = stale ? 0 : Number(lastId?.[2] ?? 0);
     let backlogDone = false;
+    let restartPending = false;
     const pending: LineEvent[] = [];
     let lastStatus = '';
 
     // A line or change can arrive after the stream ended; writing then would emit an unhandled error.
-    const send = (event: string, data: unknown, eventId?: number) =>
+    const send = (event: string, data: unknown, eventId?: string) =>
       !res.writableEnded &&
       res.write(`${eventId === undefined ? '' : `id: ${eventId}\n`}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     const sendLine = (line: LineEvent) => {
       lastSeq = line.seq;
-      return send('line', line, line.seq);
+      return send('line', line, `${attempt}-${line.seq}`);
+    };
+    const restart = () => {
+      attempt = currentAttempt(id);
+      lastSeq = 0;
+      send('reset', {});
     };
     const sendStatus = () => {
       if (closed.signal.aborted) return;
@@ -71,7 +84,15 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
       }
     };
 
-    const offLine = logbus.subscribe(id, (line) => (backlogDone ? sendLine(line) : pending.push(line)));
+    const offLine = logbus.subscribe(id, (line) => {
+      if (line === null) {
+        // A redeploy started: what was sent so far belongs to the old log.
+        pending.length = 0;
+        if (backlogDone) restart();
+        else restartPending = true;
+      } else if (backlogDone) sendLine(line);
+      else pending.push(line);
+    });
     // Statuses wait for the stored lines: a `done` mid-backlog would close the stream short.
     const offChange = logbus.onChange(() => backlogDone && sendStatus());
     const keepalive = setInterval(() => !res.writableEnded && res.write(': keepalive\n\n'), KEEPALIVE_MS);
@@ -97,12 +118,7 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
     res.once('close', cleanup);
     res.on('error', () => {}); // a reset socket; 'close' follows and cleans up
 
-    // shortcut: an id past the stored lines means the log restarted; redeploy (M8) may need an attempt id here.
-    const { seq: max } = maxSeq.get(id) as { seq: number | null };
-    if (lastSeq > (max ?? 0)) {
-      send('reset', {});
-      lastSeq = 0;
-    }
+    if (stale) send('reset', {});
     // Pages of stored lines, waiting for the socket to drain between them (an open
     // better-sqlite3 iterator would block every other query while we wait).
     for (;;) {
@@ -113,6 +129,7 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
       if (!flushed) await once(res, 'drain', { signal: closed.signal }).catch(() => {});
       if (closed.signal.aborted) return;
     }
+    if (restartPending) restart();
     for (const line of pending) if (line.seq > lastSeq) sendLine(line);
     backlogDone = true;
     sendStatus();

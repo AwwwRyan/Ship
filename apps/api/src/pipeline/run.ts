@@ -27,17 +27,27 @@ interface Row {
   label: string;
   source_type: string;
   source_ref: string;
+  live_at: number | null;
+  expires_at: number | null;
   ended_at: number | null;
 }
 
 const kb = (bytes: number) => `${Math.ceil(bytes / 1024)} KB`;
 
-/** `lowMemory`: the D19 memory wait ran out; fail with LOW_MEMORY through the usual failure path. */
+/**
+ * `lowMemory`: the D19 memory wait ran out; fail with LOW_MEMORY through the usual failure path.
+ * A row that has been live is a redeploy (section 4.1): the old site keeps serving until the new
+ * one replaces it, the expiry doesn't move, and a failure returns the row to live.
+ */
 export async function runDeployment(ctx: RunContext, id: string, lowMemory = false): Promise<void> {
   const { db, config, logbus } = ctx;
-  const read = () => db.prepare('SELECT label, source_type, source_ref, ended_at FROM deployments WHERE id = ?').get(id) as Row | undefined;
+  const read = () =>
+    db.prepare('SELECT label, source_type, source_ref, live_at, expires_at, ended_at FROM deployments WHERE id = ?').get(id) as
+      | Row
+      | undefined;
   const row = read();
   if (!row || row.ended_at !== null) return;
+  const redeploy = row.live_at !== null;
 
   // Every write is guarded by ended_at, so a scuttle during the run always wins.
   const setStatus = (status: Status) => {
@@ -131,7 +141,8 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
 
     step = 'badge';
     const liveAt = Date.now();
-    const expiresAt = liveAt + SITE_LIFETIME_MS;
+    // A redeploy keeps the original expiry (SPEC 5), and its badge says so.
+    const expiresAt = redeploy ? row.expires_at! : liveAt + SITE_LIFETIME_MS;
     const badge = badgeTag(config.appOrigin, id, expiresAt);
 
     step = 'publish';
@@ -142,11 +153,25 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
       id,
       label: row.label,
       badge,
-      stillWanted: () => read()?.ended_at === null,
+      replace: redeploy,
+      // Not scuttled, and (a redeploy) not past its expiry: a departed site never comes back.
+      stillWanted: () => {
+        const now = read();
+        return now?.ended_at === null && (now.expires_at === null || now.expires_at > Date.now());
+      },
     });
     const live =
       published &&
       db.transaction(() => {
+        if (redeploy)
+          return (
+            db
+              .prepare(
+                `UPDATE deployments SET status = 'live', error_code = NULL, error_message = NULL, output_bytes = ?, file_count = ?
+                 WHERE id = ? AND ended_at IS NULL`,
+              )
+              .run(bytes, files.length, id).changes > 0
+          );
         const changed = db
           .prepare(
             `UPDATE deployments SET status = 'live', live_at = ?, expires_at = ?, output_bytes = ?, file_count = ?
@@ -157,10 +182,13 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
         return changed > 0;
       })();
     if (!live) {
-      // Scuttled while publishing: the slot is already free, so the files must go too.
+      // Scuttled or departed while publishing: the slot is already free, so the files must go too.
       if (published) await rm(join(config.sitesDir, row.label), { recursive: true, force: true });
       outcome = 'cancelled';
-      log('Scuttled before going live; nothing was published');
+      log('The shipment ended before this build went live; nothing was published');
+      // Expired but not yet departed: back to live as it was; the expiry job departs it.
+      if (redeploy) db.prepare(`UPDATE deployments SET status = 'live' WHERE id = ? AND ended_at IS NULL`).run(id);
+      logbus.changed();
       return;
     }
     outcome = 'live';
@@ -172,12 +200,21 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
       err instanceof ApiError ? err : deadline.signal.aborted ? new ApiError('TIMEOUT') : new ApiError('BUILD_FAILED', { step });
     if (!(err instanceof ApiError)) ctx.log.error({ err, id }, 'pipeline error');
     log(error.message);
-    // A refused Next.js app still shows what was detected in its Cargo field.
-    db.prepare(
-      `UPDATE deployments SET status = 'failed', error_code = ?, error_message = ?, ended_at = ?,
-         framework = CASE WHEN ? = 'UNSUPPORTED_NEXT' THEN 'next' ELSE framework END
-       WHERE id = ? AND ended_at IS NULL`,
-    ).run(error.code, error.message, Date.now(), error.code, id);
+    if (redeploy) {
+      // The old version keeps serving; the label reads "Last redeploy failed at <step>".
+      db.prepare(`UPDATE deployments SET status = 'live', error_code = ?, error_message = ? WHERE id = ? AND ended_at IS NULL`).run(
+        error.code,
+        error.message,
+        id,
+      );
+    } else {
+      // A refused Next.js app still shows what was detected in its Cargo field.
+      db.prepare(
+        `UPDATE deployments SET status = 'failed', error_code = ?, error_message = ?, ended_at = ?,
+           framework = CASE WHEN ? = 'UNSUPPORTED_NEXT' THEN 'next' ELSE framework END
+         WHERE id = ? AND ended_at IS NULL`,
+      ).run(error.code, error.message, Date.now(), error.code, id);
+    }
     logbus.changed();
   } finally {
     clearTimeout(timer);

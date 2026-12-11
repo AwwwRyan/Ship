@@ -59,7 +59,7 @@ describe('LogBus', () => {
   });
 
   it('sends lines to subscribers after storing them', () => {
-    const seen: [LineEvent, number][] = [];
+    const seen: [LineEvent | null, number][] = [];
     const off = bus.subscribe('a', (line) => seen.push([line, stored().length]));
     bus.write('a', 'fetch', 'one');
     bus.write('b', 'fetch', 'other deployment');
@@ -68,6 +68,17 @@ describe('LogBus', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]![0]).toMatchObject({ seq: 1, step: 'fetch', text: 'one' });
     expect(seen[0]![1]).toBe(1);
+  });
+
+  it('reset tells subscribers and numbers the next line from 1 once the stored log is gone', () => {
+    const seen: (LineEvent | null)[] = [];
+    bus.subscribe('r', (line) => seen.push(line));
+    bus.write('r', 'fetch', 'old');
+    bus.write('r', 'fetch', 'old 2');
+    db.prepare(`DELETE FROM build_logs WHERE deployment_id = 'r'`).run();
+    bus.reset('r');
+    bus.write('r', 'fetch', 'new');
+    expect(seen.map((l) => l && l.seq)).toEqual([1, 2, null, 1]);
   });
 
   it('continues the sequence from stored lines', () => {

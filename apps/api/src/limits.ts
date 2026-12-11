@@ -26,8 +26,11 @@ export function formatWait(ms: number): string {
   return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ');
 }
 
-/** Throws the first refusal, in the design doc's order. Synchronous reads only. */
-export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: number) {
+/**
+ * Throws the first refusal, in the design doc's order. Synchronous reads only.
+ * A redeploy (`newSlot: false`) already holds its slot: the global cap and live limit don't apply.
+ */
+export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: number, newSlot = true) {
   const one = <T>(sql: string, params: object = {}) =>
     db.prepare(sql).get({ ...person, ...params }) as T;
 
@@ -35,7 +38,7 @@ export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: 
   if (freeDiskBytes < DISK_MIN_FREE_BYTES) throw new ApiError('QUEUE_FULL');
 
   const total = one<{ n: number }>(`SELECT count(*) n FROM deployments WHERE ${HOLDS_SLOT}`);
-  if (total.n >= GLOBAL_LIVE_CAP) {
+  if (newSlot && total.n >= GLOBAL_LIVE_CAP) {
     const next = one<{ at: number | null }>(
       `SELECT min(expires_at) at FROM deployments WHERE ${HOLDS_SLOT} AND live_at IS NOT NULL`,
     );
@@ -45,7 +48,7 @@ export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: 
   const mine = db
     .prepare(`SELECT id, label FROM deployments WHERE ${HOLDS_SLOT} AND ${PERSON} ORDER BY created_at`)
     .all(person) as { id: string; label: string }[];
-  if (mine.length >= LIVE_SITES_PER_PERSON)
+  if (newSlot && mine.length >= LIVE_SITES_PER_PERSON)
     throw new ApiError('LIVE_LIMIT', {}, { deployments: mine });
 
   const since = now - BUILD_ATTEMPT_WINDOW_MS;

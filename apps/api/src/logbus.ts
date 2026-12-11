@@ -68,9 +68,16 @@ export class LogBus {
     };
   }
 
-  subscribe(id: string, fn: (line: LineEvent) => void): () => void {
+  /** `fn(null)` means the log started over (a redeploy, section 4.1). */
+  subscribe(id: string, fn: (line: LineEvent | null) => void): () => void {
     this.events.on(id, fn);
     return () => this.events.off(id, fn);
+  }
+
+  /** A redeploy deleted the stored log: numbering starts at 1 again, and subscribers start over. */
+  reset(id: string) {
+    this.counts.delete(id);
+    this.events.emit(id, null);
   }
 
   /**

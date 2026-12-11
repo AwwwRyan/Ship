@@ -58,5 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     buildUid: Number(get('BUILD_UID', '10001')),
     buildGid: Number(get('BUILD_GID', '10001')),
     devServeSites: !production && get('DEV_SERVE_SITES', 'true') === 'true',
+    // The expiry job's period (section 9); e2e runs shorten it to see a real departure.
+    expiryIntervalMs: Number(get('EXPIRY_INTERVAL_MS', '300000')),
   };
 }

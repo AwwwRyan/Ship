@@ -272,3 +272,17 @@ Decisions made in the design doc where the earlier docs were silent:
 |---|---|
 | `npm run dev` preloads `scripts/dev-watchdog.mjs` into every node process it starts (`NODE_OPTIONS --import`, `SHIP_DEV_PID`); each exits within a second once dev.mjs is gone. dev.mjs also stops its children on SIGINT, SIGTERM, SIGHUP, SIGBREAK, an uncaught error and any child exiting | A killed process runs no handlers. On Linux and macOS its children (and `node --watch`'s inner API) kept 3001 and 5173: reproduced in a Linux container, gone with the watchdog. On Windows, libuv's job object already ends the tree when node is killed |
 | Screenshots are written only by `npm run screenshots`: a second Playwright project (`screenshots`) over the same tests; `npm run test:e2e` runs project `e2e`, which keeps the per-width layout checks and writes nothing | A normal test run must not change files in `docs/screenshots/`. Overrides M5's "screenshots are taken inside the tests" for `test:e2e` |
+
+## Milestone 8 (2026-12-11)
+
+| Decision | Why |
+|---|---|
+| Scuttle, admin delete and expiry all end a deployment through one `endDeployment()` in `expire.ts`: mark it ended, take a queued job out of the queue (its attempt `cancelled`), delete its build folder and site folder, signal streams | One path, so the three can't drift; a running build sees `ended_at` at publish and discards itself |
+| The expiry job departs rows with `expires_at <= now`, sweeps `.incoming-*` / `.old-*` and build folders by their own mtime (skipping the running job and every queued one), and purges in one transaction | A queued zip can wait longer than 10 minutes in a full queue; its upload must survive the sweep |
+| `EXPIRY_INTERVAL_MS` (default 5 minutes) sets the job's period; e2e runs use 5 s | The e2e suite checks a real departure without waiting 5 minutes; production never sets it |
+| A redeploy whose expiry passes before publish discards the build and returns the row to `live`; the next job run departs it | The old version is still the one being served until then; no separate "expired" state |
+| SSE event ids are `<attemptId>-<seq>` (attempt 0 once attempts are purged after 24 h). A `Last-Event-ID` of another attempt, or one that doesn't parse, gets `reset` and the whole log. A redeploy that starts while a stream is open sends `reset` on it | Replaces the M5 `shortcut:`; a reconnect after a redeploy never skips the new log's first lines |
+| A second redeploy while one is queued or running is refused as BUILD_IN_FLIGHT, whoever asks | The per-person in-flight check misses the same browser on another network |
+| The Origin rule skips matched `/api/admin/*` routes (by route pattern, not raw URL) and requests that match no route; admin routes answer 401 to a missing or wrong bearer token. A valid admin token no longer exempts any other route | D1's "bearer admin calls are exempt", narrowed: the admin token opens only the admin API. A wrong token gets 401, not BAD_ORIGIN, and with `ADMIN_TOKEN` unset every admin path is a plain 404 |
+| Admin 401 bodies are Fastify's plain `{ statusCode, message }`, not an ErrorBody with SPEC copy | The admin API is curl only (SPEC 11); no screen shows it |
+| `GET /api/admin/deployments` lists every row still on record, newest first, as `PublicDeployment`; pause and resume answer `{ paused }` | What "list deployments" needs, from shapes that already exist |
