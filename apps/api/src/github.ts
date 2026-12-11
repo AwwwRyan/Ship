@@ -1,5 +1,6 @@
 // GitHub REST calls for repo sources (design doc sections 1, 4 and 13; D4; R7).
 import type { FastifyBaseLogger } from 'fastify';
+import type { GitHubReposResponse } from '@ship/shared';
 import { ApiError } from './errors.js';
 
 const API = 'https://api.github.com';
@@ -12,6 +13,14 @@ export interface RepoInfo {
   /** KB, as GitHub reports it */
   size: number;
 }
+
+export interface GitHubUser {
+  id: string;
+  login: string;
+}
+
+/** GitHub's login rule: letters, digits and single inner hyphens, at most 39. */
+export const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
 /** Each `/`-separated part encoded, so a branch can't change the API path. */
 const encodeBranch = (branch: string) => branch.split('/').map(encodeURIComponent).join('/');
@@ -83,6 +92,46 @@ export class GitHub {
       () => true,
     );
     return found === true;
+  }
+
+  /** Public repos the account owns, most recently pushed first (design doc section 10). Server token, cached. */
+  async listUserRepos(login: string): Promise<GitHubReposResponse['repos']> {
+    const repos = await this.lookup(
+      `repos ${login}`.toLowerCase(),
+      `/users/${encodeURIComponent(login)}/repos?type=owner&sort=pushed&per_page=100`,
+      (json: { name: string; description: string | null; private: boolean }[]) =>
+        json.filter((r) => !r.private).map((r) => ({ name: r.name, description: r.description })),
+    );
+    return repos ?? [];
+  }
+
+  /**
+   * OAuth callback: trades the code for a user token, reads who it belongs to, and drops the token
+   * (identity only, SPEC 3.2). Null when GitHub refuses the code or answers oddly.
+   */
+  async identify(clientId: string, clientSecret: string, code: string, redirectUri: string): Promise<GitHubUser | null> {
+    const headers = { accept: 'application/json', 'user-agent': 'ship' };
+    const exchange = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
+      redirect: 'error',
+    });
+    const { access_token: token } = (await exchange.json().catch(() => ({}))) as { access_token?: unknown };
+    if (!exchange.ok || typeof token !== 'string') {
+      this.log.warn({ status: exchange.status }, 'GitHub OAuth code exchange failed');
+      return null;
+    }
+    const res = await fetch(`${API}/user`, {
+      headers: { ...headers, authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' },
+      redirect: 'error',
+    });
+    const user = (await res.json().catch(() => ({}))) as { id?: unknown; login?: unknown };
+    if (!res.ok || typeof user.id !== 'number' || typeof user.login !== 'string' || !LOGIN.test(user.login)) {
+      this.log.warn({ status: res.status }, 'GitHub user lookup failed');
+      return null;
+    }
+    return { id: String(user.id), login: user.login };
   }
 
   /**

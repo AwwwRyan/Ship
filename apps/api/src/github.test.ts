@@ -127,3 +127,22 @@ describe('GitHub tarball', () => {
     await expect(gh.tarball('a', 'b', 'dev', signal)).rejects.toThrow("There's no branch called dev in this repo.");
   });
 });
+
+describe('GitHub OAuth identity', () => {
+  it('returns the id and login, and null for an odd answer', async () => {
+    const user = (body: unknown) => (url: string) =>
+      url.endsWith('/access_token') ? json({ access_token: 't' }) : json(body);
+    const gh = new GitHub('tok', log);
+    respond = user({ id: 7, login: 'a-b' });
+    expect(await gh.identify('c', 's', 'code', 'http://x/cb')).toEqual({ id: '7', login: 'a-b' });
+    for (const body of [{ id: '7', login: 'a' }, { id: 7, login: 'a/../b' }, { id: 7, login: '-a' }, {}]) {
+      respond = user(body);
+      expect(await gh.identify('c', 's', 'code', 'http://x/cb')).toBeNull();
+    }
+  });
+
+  it('returns no repos for a login GitHub no longer knows', async () => {
+    respond = () => json({ message: 'Not Found' }, 404);
+    expect(await new GitHub('tok', log).listUserRepos('gone')).toEqual([]);
+  });
+});

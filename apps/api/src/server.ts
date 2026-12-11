@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, statfsSync } from 'node:fs';
 import Fastify, { type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { BUILD_MEMORY_WAIT_MAX_MS } from '@ship/shared';
@@ -14,6 +15,7 @@ import { LogBus } from './logbus.js';
 import { boot } from './pipeline/expire.js';
 import { runDeployment, type RunContext } from './pipeline/run.js';
 import { memAvailableMb, Queue } from './queue.js';
+import { authRoutes, readSession } from './routes/auth.js';
 import { deploymentRoutes } from './routes/deployments.js';
 import { eventRoutes } from './routes/events.js';
 import { statsRoutes } from './routes/stats.js';
@@ -64,7 +66,8 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
     log: app.log,
     github: new GitHub(config.githubToken, app.log),
     siteUrl: (label) => `${scheme}://${label}.${config.sitesDomain}${sitePort}`,
-    person: (req) => ({ ipHash: hashIp(config.ipHashSecret, req.ip), githubId: null }),
+    // Limits count the IP hash or the connected GitHub account (SPEC 5).
+    person: (req) => ({ ipHash: hashIp(config.ipHashSecret, req.ip), githubId: readSession(config, req)?.id ?? null }),
     freeDisk:
       opts.freeDisk ??
       (() => {
@@ -114,6 +117,8 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   });
   // Oversize uploads are read to the end and then refused on `file.truncated` (ZIP_TOO_LARGE).
   app.register(multipart, { throwFileSizeLimit: false });
+  app.register(cookie, { secret: config.sessionSecret });
+  app.register(authRoutes, { ship });
   app.register(statsRoutes, { ship });
   app.register(deploymentRoutes, { ship });
   app.register(eventRoutes, { ship });

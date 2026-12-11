@@ -23,6 +23,7 @@ import { ID_PATTERN, isValidBranch, newLabel, normalizeRoot, projectName } from 
 import { precheckZip } from '../pipeline/extract.js';
 import { formatSourceRef, parseSourceRef, type RepoSource } from '../pipeline/fetch.js';
 import type { Ship } from '../server.js';
+import { readSession } from './auth.js';
 
 export interface DeploymentRow {
   id: string;
@@ -97,18 +98,27 @@ const zipName = (filename: string) => (filename.split(/[\\/]/).pop() || 'upload.
 /** Short enough to echo in an error message. */
 const echo = (text: string) => text.slice(0, 100);
 
-/** SPEC 3.1 and design doc section 6: the JSON body as a repo source, or the refusal. */
-export function readRepoSource(body: unknown): RepoSource {
+/**
+ * SPEC 3.1/3.2 and design doc section 6: the JSON body as a repo source, or the refusal.
+ * A `github` source names one of the connected account's repos; the owner is always the session's login.
+ */
+export function readRepoSource(body: unknown, login: string | null): { type: 'repo' | 'github'; source: RepoSource } {
   const source = (body as { source?: unknown } | null)?.source as Record<string, unknown> | undefined;
   const text = (key: string) => (typeof source?.[key] === 'string' ? (source[key] as string).trim() : '');
-  // GitHub-connected sources ({ type: 'github' }) arrive with Connect GitHub (M7).
-  const ref = source?.type === 'repo' ? parseRepoUrl(text('url').slice(0, 500)) : null;
+  let ref: ReturnType<typeof parseRepoUrl> = null;
+  if (source?.type === 'repo') ref = parseRepoUrl(text('url').slice(0, 500));
+  else if (source?.type === 'github') {
+    if (!login) throw new ApiError('NOT_CONNECTED');
+    // The repo URL parser checks the name; a name carrying `/tree/<branch>` is refused, not read as a branch.
+    ref = parseRepoUrl(`github.com/${login}/${text('repo').slice(0, 100)}`);
+    if (ref?.branch !== null) ref = null;
+  }
   if (!ref) throw new ApiError('BAD_REPO_URL');
   const branch = text('branch') || ref.branch;
   if (branch !== null && !isValidBranch(branch)) throw new ApiError('BRANCH_NOT_FOUND', { branch: echo(branch) });
   const root = normalizeRoot(text('root'));
   if (!root) throw new ApiError('ROOT_NOT_FOUND', { folder: echo(text('root')) });
-  return { owner: ref.owner, repo: ref.repo, branch, root };
+  return { type: source?.type === 'github' ? 'github' : 'repo', source: { owner: ref.owner, repo: ref.repo, branch, root } };
 }
 
 /** Design doc section 2: the demo repo on its default branch and root. */
@@ -133,7 +143,7 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
       }
     });
 
-  // Repo URL source (SPEC 3.1). Refusals create no row and use no build attempt (design doc section 1).
+  // Repo URL and GitHub sources (SPEC 3.1, 3.2). Refusals create no row and use no build attempt (design doc section 1).
   app.post(
     '/api/deployments',
     { config: { rateLimit: { max: 10, timeWindow: 60_000 } } },
@@ -141,7 +151,7 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
       const person = ship.person(req);
       checkLimits(db, person, Date.now(), ship.freeDisk());
 
-      const source = readRepoSource(req.body);
+      const { type, source } = readRepoSource(req.body, readSession(config, req)?.login ?? null);
       const demo = isDemo(source);
       // D4: the demo repo skips the lookups, so it works even when the token or quota doesn't.
       if (!demo) {
@@ -159,7 +169,7 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
         admit(
           db,
           person,
-          { id, label, sourceType: 'repo', sourceRef: formatSourceRef(source), manageTokenHash: sha256(manageToken).toString('hex') },
+          { id, label, sourceType: type, sourceRef: formatSourceRef(source), manageTokenHash: sha256(manageToken).toString('hex') },
           Date.now(),
           ship.freeDisk(),
         );

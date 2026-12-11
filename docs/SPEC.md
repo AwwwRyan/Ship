@@ -307,6 +307,7 @@ live for 24 hours." Link to ship.aryansrivastava.dev. HTTP status 404.
 | Interrupted | "Ship restarted during this build. Try again." |
 | Low memory (waited 3 minutes for the server to free memory; Linux only) | "Ship was too low on memory to start this build. Try again in a few minutes." |
 | Bad origin | "Ship only accepts this from its own page." |
+| GitHub not connected (picker or GitHub deploy without a session) | "Connect GitHub to pick one of your repos." |
 | Rate limited | "Too many requests. Try again in a minute." |
 | Not found | "There's no shipment with that id." |
 | Wrong manage token | "That isn't your shipment to change." |

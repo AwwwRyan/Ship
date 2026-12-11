@@ -445,14 +445,19 @@ describe('repo URL deploys (M6)', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const deploy = (source: Record<string, unknown>, ip = freshIp()) =>
+  const deploy = (source: Record<string, unknown>, ip = freshIp(), cookies: Record<string, string> = {}) =>
     server.app.inject({
       method: 'POST',
       url: '/api/deployments',
       remoteAddress: ip,
       payload: { source: { type: 'repo', ...source } },
       headers: { origin: APP_ORIGIN },
+      cookies,
     });
+  /** A signed dev session cookie for GitHub account `login`. */
+  const session = (login: string) => ({
+    ship_session: server.app.signCookie(JSON.stringify({ id: '42', login, exp: Date.now() + 60_000 })),
+  });
 
   it('deploys a repo, keeping its branch and root folder', async () => {
     const res = await deploy({ url: 'https://github.com/a/site/tree/dev' });
@@ -463,6 +468,19 @@ describe('repo URL deploys (M6)', () => {
     expect(d).toMatchObject({ status: 'live', sourceType: 'repo', origin: 'a/site', branch: 'dev', root: '/', framework: 'static' });
     expect((await site(d.label)).body).toContain('Static fixture');
     buildsEmpty();
+  });
+
+  it("deploys a connected account's repo as a GitHub source, owned by the session's login", async () => {
+    const res = await deploy({ type: 'github', repo: 'site', branch: 'dev', url: 'github.com/other/x' }, freshIp(), session('a'));
+    expect(res.statusCode, res.body).toBe(201);
+    const d = await settle(res.json<CreateDeploymentResponse>().id);
+    expect(d).toMatchObject({ status: 'live', sourceType: 'github', origin: 'a/site', branch: 'dev' });
+  });
+
+  it('refuses a GitHub source name that is not a plain repo name', async () => {
+    for (const repo of ['site/tree/dev', '../site', 'other/site', ''])
+      expect(errorOf(await deploy({ type: 'github', repo }, freshIp(), session('a'))).code).toBe('BAD_REPO_URL');
+    expect(errorOf(await deploy({ type: 'github', repo: 'secret' }, freshIp(), session('a'))).code).toBe('REPO_NOT_FOUND');
   });
 
   it('records the default branch from the lookup when none is given', async () => {
@@ -493,7 +511,7 @@ describe('repo URL deploys (M6)', () => {
   const refusals: [string, Record<string, unknown>, number, string][] = [
     ['a bad URL', { url: 'gitlab.com/a/site' }, 400, 'BAD_REPO_URL'],
     ['a missing URL', {}, 400, 'BAD_REPO_URL'],
-    ['a GitHub source before M7', { type: 'github', url: 'github.com/a/site' }, 400, 'BAD_REPO_URL'],
+    ['a GitHub source without a session', { type: 'github', repo: 'site' }, 401, 'NOT_CONNECTED'],
     ['a missing repo', { url: 'github.com/a/nope' }, 422, 'REPO_NOT_FOUND'],
     ['a private repo', { url: 'github.com/a/secret' }, 422, 'REPO_NOT_FOUND'],
     ['a repo over 100 MB', { url: 'github.com/a/huge' }, 422, 'REPO_TOO_LARGE'],

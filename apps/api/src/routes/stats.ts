@@ -11,6 +11,7 @@ import {
 import { getSetting } from '../db.js';
 import { PERSON } from '../limits.js';
 import type { Ship } from '../server.js';
+import { readSession } from './auth.js';
 import { toPublic, type DeploymentRow } from './deployments.js';
 
 export async function statsRoutes(app: FastifyInstance, { ship }: { ship: Ship }) {
@@ -30,9 +31,10 @@ export async function statsRoutes(app: FastifyInstance, { ship }: { ship: Ship }
     };
   });
 
-  // The person's limits and deployments (Q7). Anonymous until Connect GitHub (M7).
+  // The person's limits and deployments (Q7).
   app.get('/api/me', async (req): Promise<MeResponse> => {
     const person = ship.person(req);
+    const user = readSession(ship.config, req);
     const now = Date.now();
     const rows = db
       .prepare(
@@ -43,7 +45,7 @@ export async function statsRoutes(app: FastifyInstance, { ship }: { ship: Ship }
       .prepare(`SELECT count(*) n, min(started_at) oldest FROM build_attempts WHERE started_at > @since AND ${PERSON}`)
       .get({ ...person, since: now - BUILD_ATTEMPT_WINDOW_MS }) as { n: number; oldest: number | null };
     return {
-      identity: { type: 'anonymous' },
+      identity: user ? { type: 'github', login: user.login } : { type: 'anonymous' },
       liveCount: rows.filter((r) => r.ended_at === null).length,
       liveLimit: LIVE_SITES_PER_PERSON,
       attemptsLeft: Math.max(0, BUILD_ATTEMPTS_PER_PERSON - attempts.n),

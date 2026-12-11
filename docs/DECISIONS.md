@@ -249,3 +249,15 @@ Decisions made in the design doc where the earlier docs were silent:
 | The M6 e2e lives in `apps/web/e2e/demo.spec.ts`, skips when `api.github.com` doesn't answer or `SHIP_E2E_OFFLINE` is set, and scuttles its site at the end | Needs the network; files run alphabetically, so the M5 tests after it keep their 3 live slots |
 | The demo site screenshots are taken with a viewport as tall as the page, not `fullPage` | A stitched full-page capture paints the fixed badge mid-page at 390 px; on a phone it sits at the bottom of the screen |
 | Fixture changes reach the demo repo by `git archive HEAD:fixtures/ship-demo` into a separate clean repo, pushed as `AwwwRyan` with a normal (never forced) push | No git repo nested inside Ship; only committed files leave |
+
+## Milestone 7 (2026-12-11)
+
+| Decision | Why |
+|---|---|
+| A `github` source is `{ type: 'github', repo, branch?, root? }`; the owner is always the session's login, and the name goes through the repo URL parser (`github.com/<login>/<repo>`, no `/tree/`) | The picker only lists the account's own repos; taking the owner from the signed cookie means a request can't name someone else's repo as a GitHub source. Other repos still work from the Repo URL tab |
+| New error NOT_CONNECTED (401) "Connect GitHub to pick one of your repos." for the repo list or a GitHub deploy without a session; added to SPEC 12 | No SPEC copy fit; the picker uses the 401 to show Connect GitHub |
+| The session cookie holds `{ id, login, exp }`, signed with `SESSION_SECRET`, Max-Age and `exp` 7 days; logout only clears it | No server-side session store (Ponytail). `exp` inside the signature stops an old copied cookie living forever. It carries no GitHub token, so a leaked one only changes whose limits count |
+| The OAuth `state` lives in its own signed cookie (`ship_oauth_state`, `__Host-` in production), 10 minutes, cleared on the callback whatever the outcome | Single use; same `__Host-` reasoning as D2 |
+| The callback always redirects back to the landing: `/?github=connected` or `/?github=failed` (bad state, denied, GitHub error) | A JSON error page in the middle of a browser redirect is a dead end; the landing opens the GitHub tab and says what happened |
+| The user token from the code exchange is used once for `GET /user` and dropped, not revoked | Identity-only scopes give it no repo access; revoking needs another call with the client secret for little gain |
+| `/api/github/repos` uses the GitHub client's 5-minute lookup cache, keyed by login | A picker reload shouldn't spend the server token's quota |

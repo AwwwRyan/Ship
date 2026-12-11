@@ -35,9 +35,17 @@ export interface PublicDeployment {
   endedAt: number | null;
 }
 
-/** POST /api/deployments (JSON). GitHub-connected sources (`type: 'github'`) come in M7. */
+/** POST /api/deployments (JSON). A `github` source is one of the connected account's repos, by name. */
 export interface CreateDeploymentRequest {
-  source: { type: 'repo'; url: string; branch?: string; root?: string };
+  source:
+    | { type: 'repo'; url: string; branch?: string; root?: string }
+    | { type: 'github'; repo: string; branch?: string; root?: string };
+}
+
+/** GET /api/github/repos: the connected account's public repos, most recently pushed first. */
+export interface GitHubReposResponse {
+  login: string;
+  repos: { name: string; description: string | null }[];
 }
 
 export interface CreateDeploymentResponse {

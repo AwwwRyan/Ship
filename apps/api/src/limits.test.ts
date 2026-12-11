@@ -116,6 +116,30 @@ describe('checkLimits', () => {
     expect(refusal({ ipHash: 'home', githubId: '7' })?.code).toBe(undefined);
   });
 
+  it('counts the same account on two IPs as one person (live sites and attempts)', () => {
+    const atHome: Person = { ipHash: 'home', githubId: '42' };
+    const atWork: Person = { ipHash: 'work', githubId: '42' };
+    for (let i = 0; i < 3; i++) add(atHome);
+    expect(refusal(atWork)?.code).toBe('LIVE_LIMIT');
+    expect(refusal({ ipHash: 'work', githubId: null })).toBeNull(); // the IP alone is someone else
+
+    db = openDb(':memory:');
+    for (let i = 0; i < 10; i++) attempt(atHome, NOW - 1000);
+    expect(refusal(atWork)?.code).toBe('ATTEMPT_LIMIT');
+  });
+
+  it('counts two accounts on one IP as one person (live sites and in-flight builds)', () => {
+    const alice: Person = { ipHash: 'cafe', githubId: '1' };
+    const bob: Person = { ipHash: 'cafe', githubId: '2' };
+    for (let i = 0; i < 3; i++) add(alice);
+    expect(refusal(bob)?.code).toBe('LIVE_LIMIT');
+    expect(refusal({ ipHash: 'elsewhere', githubId: '2' })).toBeNull();
+
+    db = openDb(':memory:');
+    add(alice, { status: 'building', live_at: null });
+    expect(refusal(bob)?.code).toBe('BUILD_IN_FLIGHT');
+  });
+
   it('refuses the 11th attempt in 24 h with the reset time', () => {
     const oldest = NOW - BUILD_ATTEMPT_WINDOW_MS + 90 * 60_000;
     attempt(me, oldest);

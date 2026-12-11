@@ -35,6 +35,10 @@ export const ERRORS = {
     status: 429,
     message: 'You already have a build running. Wait for it to finish.',
   },
+  NOT_CONNECTED: {
+    status: 401,
+    message: 'Connect GitHub to pick one of your repos.',
+  },
   BAD_REPO_URL: {
     status: 400,
     message: "That doesn't look like a GitHub repo URL.",
