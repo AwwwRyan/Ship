@@ -97,12 +97,17 @@ page, with no extra input, ends LIVE in under 2 minutes locally.
 
 ## M7: Connect GitHub
 
-- [ ] OAuth (identity only), signed session cookie, logout.
-- [ ] Public repo picker with search.
-- [ ] Limits count account OR IP (SPEC section 5).
+- [x] OAuth (identity only), signed session cookie, logout.
+- [x] Public repo picker with search.
+- [x] Limits count account OR IP (SPEC section 5).
 
 **Done when:** connecting, picking a repo and deploying works; limits apply
 across account and IP as specified.
+✓ 2026-12-11: real sign-in by Aryan (no repo scopes, back as @AwwwRyan,
+picker listed repos, sign out). Stubbed-GitHub tests in
+`apps/api/src/routes/auth.test.ts`, GitHub deploys in `deployments.test.ts`,
+account-or-IP cases in `limits.test.ts`; full e2e passed. Screenshots in
+`docs/screenshots/m7/`.
 
 ## M8: Lifecycle, extras
 
