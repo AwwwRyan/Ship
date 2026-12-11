@@ -20,7 +20,7 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
   const open = new Set<ServerResponse>();
   // Open streams would keep server.close() waiting forever (a systemd restart, a test's close).
   app.addHook('preClose', async () => {
-    for (const res of open) res.end();
+    for (const res of open) res.end(); // their 'close' runs the cleanup
   });
 
   const page = db.prepare(
@@ -47,7 +47,9 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
     const pending: LineEvent[] = [];
     let lastStatus = '';
 
+    // A line or change can arrive after the stream ended; writing then would emit an unhandled error.
     const send = (event: string, data: unknown, eventId?: number) =>
+      !res.writableEnded &&
       res.write(`${eventId === undefined ? '' : `id: ${eventId}\n`}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     const sendLine = (line: LineEvent) => {
       lastSeq = line.seq;
@@ -56,7 +58,7 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
     const sendStatus = () => {
       if (closed.signal.aborted) return;
       const row = readRow.get(id) as DeploymentRow | undefined;
-      if (!row) return res.end(); // purged
+      if (!row) return finish(); // purged
       const status: Omit<StatusEvent, 'serverNow'> = toPublic(ship, row);
       if (ship.queue.waitingForMemory && status.queuePosition === 1) status.waiting = 'memory';
       const json = JSON.stringify(status);
@@ -65,15 +67,18 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
       send('status', { ...status, serverNow: Date.now() });
       if (DONE.includes(row.status)) {
         send('done', { status: row.status });
-        res.end();
+        finish();
       }
     };
 
     const offLine = logbus.subscribe(id, (line) => (backlogDone ? sendLine(line) : pending.push(line)));
     const offChange = logbus.onChange(sendStatus);
-    const keepalive = setInterval(() => res.write(': keepalive\n\n'), KEEPALIVE_MS);
+    const keepalive = setInterval(() => !res.writableEnded && res.write(': keepalive\n\n'), KEEPALIVE_MS);
     open.add(res);
-    res.once('close', () => {
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       open.delete(res);
       closed.abort();
       offLine();
@@ -83,7 +88,13 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
       const left = perIp.get(ip)! - 1;
       if (left) perIp.set(ip, left);
       else perIp.delete(ip);
-    });
+    };
+    function finish() {
+      cleanup();
+      res.end();
+    }
+    res.once('close', cleanup);
+    res.on('error', () => {}); // a reset socket; 'close' follows and cleans up
 
     // shortcut: an id past the stored lines means the log restarted; redeploy (M8) may need an attempt id here.
     const { seq: max } = maxSeq.get(id) as { seq: number | null };

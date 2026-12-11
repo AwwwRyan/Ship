@@ -89,6 +89,10 @@ describe('GET /api/deployments/:id/events', () => {
     expect(all.slice(3).map((e) => e.event)).toEqual(['line', 'status', 'done']);
     expect(texts(all)).toEqual(['one', 'two', 'three']);
     expect(all.at(-1)!.data).toEqual({ status: 'live' });
+    // Late events after the stream ended must not write to it (write-after-end would crash the API).
+    write(id, 'late');
+    server.app.ship.logbus.changed();
+    await new Promise((r) => setTimeout(r, 50));
     s.close();
   });
 
