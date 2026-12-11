@@ -1,0 +1,179 @@
+.picker {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.picker__status {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  color: var(--ink-muted);
+}
+
+.picker__account {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  color: var(--ink-muted);
+  min-height: 24px;
+}
+
+.picker__account strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.picker__link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ink);
+  padding-block: var(--s-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .picker__link:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+.picker__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: var(--s-2);
+}
+
+.picker__label {
+  color: var(--ink-muted);
+}
+
+.picker__count {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.picker__filter {
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  background: var(--label);
+  border: var(--rule);
+  border-bottom-width: 1px;
+  border-radius: 0;
+}
+
+.picker__filter:focus-visible {
+  outline-offset: -6px;
+}
+
+/* About four rows, so a fifth peeks out and says the list scrolls. */
+.picker__list {
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--label);
+  border: var(--rule);
+  border-top: 0;
+}
+
+.picker__list li + li {
+  border-top: var(--rule-dashed);
+}
+
+.picker__repo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  transition:
+    background-color var(--t-color) ease,
+    color var(--t-color) ease;
+}
+
+.picker__name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: 700;
+}
+
+.picker__desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .picker__repo:hover {
+    background: var(--concrete);
+  }
+}
+
+.picker__repo[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--label);
+}
+
+.picker__repo[aria-pressed='true'] .picker__desc {
+  color: var(--concrete);
+}
+
+.picker__repo:focus-visible {
+  outline-offset: -4px;
+}
+
+.picker__repo[aria-pressed='true']:focus-visible {
+  outline-color: var(--signal);
+}
+
+.picker__none,
+.picker__empty {
+  padding: var(--s-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  color: var(--ink-muted);
+}
+
+.picker__empty {
+  padding: var(--s-4);
+  background: var(--label);
+  border: var(--rule);
+}
+
+/* The chosen repo sits where the Repo URL tab has its input, so Ship it lines up across tabs. */
+.picker__selected {
+  flex: 1;
+  min-width: 0;
+  line-height: 60px;
+  padding: 0 var(--s-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  background: var(--label);
+}
+
+@media (max-width: 699px) {
+  .picker__selected {
+    padding-inline: var(--s-3);
+  }
+  .picker__link {
+    padding-block: 13px;
+    margin-block: -13px;
+  }
+}

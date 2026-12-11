@@ -11,6 +11,7 @@ import {
   type StatusResponse,
 } from '@ship/shared';
 import { Countdown } from '../components/Countdown';
+import { GitHubPicker, type GitHubSubmit } from '../components/GitHubPicker';
 import { Header, SHIP_REPO_URL } from '../components/Header';
 import { ManifestLabel } from '../components/ManifestLabel';
 import { RepoForm, type RepoSubmit } from '../components/RepoForm';
@@ -95,15 +96,24 @@ function useShippedCount() {
 
 export function Landing({
   onShipRepo,
+  onShipGitHub,
   onShipZip,
   retryZipName,
 }: {
   onShipRepo: (value: RepoSubmit) => Promise<void>;
+  onShipGitHub: (value: GitHubSubmit) => Promise<void>;
   onShipZip: (value: ZipSubmit) => Promise<void>;
   /** Set by Try again on a failed zip build: opens the Upload tab with the name filled in. */
   retryZipName?: string;
 }) {
-  const [source, setSource] = useState<Source>(retryZipName === undefined ? 'repo' : 'zip');
+  // Back from GitHub's sign-in page (`/?github=connected|failed`): open the GitHub tab.
+  const [githubReturn] = useState(() => new URLSearchParams(location.search).get('github'));
+  const [source, setSource] = useState<Source>(
+    retryZipName !== undefined ? 'zip' : githubReturn ? 'github' : 'repo',
+  );
+  useEffect(() => {
+    if (githubReturn) history.replaceState(null, '', '/');
+  }, [githubReturn]);
   const shipped = useShippedCount();
   // +999 so the first second reads 23:59:59, not 23:59:58.
   const [exampleExpires] = useState(() => Date.now() + EXAMPLE_MS + 999);
@@ -137,18 +147,11 @@ export function Landing({
                 aria-labelledby={tabId('github')}
                 hidden={source !== 'github'}
               >
-                <div className="github-panel">
-                  <p>
-                    Connect GitHub to pick one of your public repos. Ship only
-                    learns your username; it never asks for repo access.
-                  </p>
-                  <a
-                    className="github-panel__connect"
-                    href="/api/auth/github/start"
-                  >
-                    Connect GitHub
-                  </a>
-                </div>
+                <GitHubPicker
+                  active={source === 'github'}
+                  onSubmit={onShipGitHub}
+                  connectFailed={githubReturn === 'failed'}
+                />
               </div>
               <div
                 id={panelId('repo')}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { deployRepo, uploadZip } from './api';
+import type { GitHubSubmit } from './components/GitHubPicker';
 import type { RepoSubmit } from './components/RepoForm';
 import type { ZipSubmit } from './components/ZipForm';
 import { Deployment, Missing } from './pages/Deployment';
@@ -43,6 +44,10 @@ export function App() {
     shipped(await deployRepo({ type: 'repo', url, branch: branch.trim() || undefined, root: root.trim() || undefined }));
   }
 
+  async function shipGitHub({ repo, branch, root }: GitHubSubmit) {
+    shipped(await deployRepo({ type: 'github', repo, branch: branch.trim() || undefined, root: root.trim() || undefined }));
+  }
+
   async function shipZip({ name, file }: ZipSubmit) {
     shipped(await uploadZip(name, file));
   }
@@ -53,7 +58,7 @@ export function App() {
         Skip to content
       </a>
       {route.name === 'landing' ? (
-        <Landing onShipRepo={shipRepo} onShipZip={shipZip} retryZipName={retryZipName} key={retryZipName ?? ''} />
+        <Landing onShipRepo={shipRepo} onShipGitHub={shipGitHub} onShipZip={shipZip} retryZipName={retryZipName} key={retryZipName ?? ''} />
       ) : route.name === 'deployment' ? (
         <Deployment
           key={route.id}
