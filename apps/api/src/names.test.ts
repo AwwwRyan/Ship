@@ -4,9 +4,11 @@ import {
   cleanProject,
   ID_PATTERN,
   isBlocked,
+  isValidBranch,
   isValidLabel,
   newId,
   newLabel,
+  normalizeRoot,
   projectName,
 } from './names.js';
 
@@ -99,5 +101,34 @@ describe('labels', () => {
     for (let i = 0; i < 2000; i++) {
       expect(isBlocked(newLabel('a', () => true).label)).toBe(false);
     }
+  });
+});
+
+describe('isValidBranch', () => {
+  it.each(['main', 'feature/x', 'v1.2.3', 'release-2026_12', 'a'.repeat(255)])('accepts %s', (b) => {
+    expect(isValidBranch(b)).toBe(true);
+  });
+
+  it.each(['', 'a/../b', '..', '-rf', '/main', 'main/', 'a//b', 'x.lock', 'a%2fb', 'a?b', 'a b', 'a\\b', 'ü', 'a'.repeat(256)])(
+    'refuses %s',
+    (b) => {
+      expect(isValidBranch(b)).toBe(false);
+    },
+  );
+});
+
+describe('normalizeRoot', () => {
+  it.each([
+    ['', '/'],
+    ['/', '/'],
+    ['site', '/site'],
+    ['/site/', '/site'],
+    ['./docs//v2', '/docs/v2'],
+  ])('%s becomes %s', (raw, root) => {
+    expect(normalizeRoot(raw)).toBe(root);
+  });
+
+  it.each(['..', '/../etc', 'a/../../b', 'a\\b', 'a\x00', 'a'.repeat(201)])('refuses %s', (raw) => {
+    expect(normalizeRoot(raw)).toBeNull();
   });
 });

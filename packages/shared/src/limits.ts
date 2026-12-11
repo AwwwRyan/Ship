@@ -23,6 +23,7 @@ export const ZIP_MAX_BYTES = 10 * MB;
 export const ZIP_MAX_UNCOMPRESSED_BYTES = 50 * MB;
 export const SOURCE_MAX_FILES = 500;
 export const REPO_MAX_KB = 100 * 1024; // GitHub reports repo size in KB
+export const REPO_MAX_DOWNLOAD_BYTES = 100 * MB; // the compressed tarball
 export const OUTPUT_MAX_BYTES = 20 * MB;
 export const OUTPUT_MAX_FILES = 200;
 export const SITE_LIFETIME_MS = 24 * HOUR;

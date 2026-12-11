@@ -1,5 +1,7 @@
-// Subdomain labels (SPEC 6, design doc section 6). Repo URL and branch rules come in M6.
+// Subdomain labels, branch and root folder rules (SPEC 6, design doc section 6). The repo URL
+// parser is `parseRepoUrl` in @ship/shared, shared with the web form.
 import { randomInt } from 'node:crypto';
+import { posix } from 'node:path';
 import {
   BLOCKED_WORDS,
   FALLBACK_PROJECT_NAME,
@@ -64,4 +66,23 @@ export function newLabel(
     if (!isValidLabel(label)) throw new Error(`bad label ${label}`);
     if (!isBlocked(label) && claim(id)) return { id, label };
   }
+}
+
+/** Design doc section 6: a branch Ship will put in a GitHub API path. */
+export function isValidBranch(branch: string): boolean {
+  return (
+    /^[A-Za-z0-9._/-]{1,255}$/.test(branch) &&
+    !branch.includes('..') &&
+    !branch.includes('//') &&
+    !/^[/-]/.test(branch) &&
+    !/(\/|\.lock)$/.test(branch)
+  );
+}
+
+/** `site/`, `/site/` and `./site` become `/site`; null when the folder can't be inside the repo. */
+export function normalizeRoot(raw: string): string | null {
+  const trimmed = raw.trim() || '/';
+  // eslint-disable-next-line no-control-regex -- control characters in folder names are refused
+  if (trimmed.length > 200 || /[\\\x00-\x1f]/.test(trimmed) || trimmed.split('/').includes('..')) return null;
+  return posix.normalize(`/${trimmed}`).replace(/\/+$/, '') || '/';
 }

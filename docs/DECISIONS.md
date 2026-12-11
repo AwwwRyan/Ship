@@ -227,3 +227,15 @@ Decisions made in the design doc where the earlier docs were silent:
 | Lines starting `npm warn` and heartbeat lines use `--console-muted` (about 7.2:1 on the log panel) | Kept for the record, de-emphasised so errors stand out |
 | The log body sets `overflow-anchor: none` and re-pins to the bottom on resize | Chrome's scroll anchoring moved `scrollTop` when rows rewrapped at 390/360 px, which un-pinned the log and showed "Jump to latest" |
 | `framework` can be `next`, recorded only when detect refuses a Next.js app; Cargo reads "Next.js", Build reads "None" | Shows what Ship found instead of "Unknown" |
+
+## Milestone 6 (2026-12-11)
+
+| Decision | Why |
+|---|---|
+| The tarball redirect is followed by hand (`redirect: 'manual'`): only an `https` `Location` on `codeload.github.com`, fetched without `Authorization` and with `redirect: 'error'`; anything else fails at fetch | With `fetch`'s own follow the request to another host would already have been made before the check; this way it never is |
+| A repo whose root folder unpacks to more than 50 MB (summed tar header sizes) is REPO_TOO_LARGE | Same 50 MB unpacked rule as zips; "This repo is bigger than 100 MB" is slightly off for 60 MB, but no SPEC copy fits better and "Ship is for small static sites" is the point |
+| GitHub 403/404/451 on a lookup mean "can't see this repo"; a used-up rate limit or any other GitHub failure refuses with QUEUE_FULL ("Ship is busy") and an error log | Both are temporary from the visitor's side; no new copy needed |
+| `GITHUB_TOKEN` rejected (401): log "GITHUB_TOKEN rejected" at error level and retry the call without a token | The design doc's "401 fallback": public repos keep working at 60 requests an hour until the token is renewed |
+| Tar extraction runs node-tar v8 with `strict: true`; any tar warning (`TAR_*`) is UNSAFE_ARCHIVE | A warning means tar skipped or changed an entry (`..`, absolute path); a partly extracted repo shouldn't build |
+| The root folder is applied with `strip` (1 + its depth), so its contents land straight in `src/`; a missing root, or a file in its place, is ROOT_NOT_FOUND | Detection and the build then run on `src/` exactly as for zips |
+| Root folder input is trimmed, `..` refused before `posix.normalize`, then shown as `/site`; at most 200 characters, no `\` or control characters | `normalize('/../x')` silently becomes `/x`; refusing is clearer than guessing |
