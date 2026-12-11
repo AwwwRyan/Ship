@@ -92,13 +92,14 @@ Run from the repo root (PowerShell or any shell). Node 24+.
 | Command | What it does |
 |---|---|
 | `npm install` | Install all workspaces |
-| `npm run dev` | `tsc -b`, then `tsc -b --watch` + API on :3001 (`node --watch`, loads `.env` if present) + Vite on :5173 (proxies `/api`). Ctrl-C stops all |
+| `npm run dev` | `tsc -b`, then `tsc -b --watch` + API on :3001 (`node --watch`, loads `.env` if present) + Vite on :5173 (proxies `/api`). Stops all of them however it ends (Ctrl-C, a crash, the process killed) |
 | `npm run typecheck` | `tsc -b` (shared, api) and `tsc --noEmit` for web |
 | `npm run lint` | ESLint over the repo |
 | `npm test` | `tsc -b`, then Vitest (projects: shared, api, web) |
 | `npm run test:sandbox` | Real Docker builds of the M4 fixtures (about 14 minutes). Windows: needs `BUILDS_DIR` in WSL2 (ARCHITECTURE 9) |
 | `npm run build` | `tsc -b` (api to `apps/api/dist`), then Vite build to `apps/web/dist` |
-| `npm run test:e2e` | Playwright: starts the dev stack on its own `.data/e2e/` data, deploys the fixtures through the UI (Docker needed), writes `docs/screenshots/m5/`. First time: `npx playwright install chromium` |
+| `npm run test:e2e` | Playwright: starts the dev stack on its own `.data/e2e/` data, deploys the fixtures through the UI (Docker needed). Changes no files. First time: `npx playwright install chromium` |
+| `npm run screenshots` | The same Playwright tests, also writing `docs/screenshots/<milestone>/` |
 | `npm run format` | Prettier, writes changes (docs and `*.md` are ignored) |
 
 Dev URLs: app http://localhost:5173, API http://127.0.0.1:3001/api/status.

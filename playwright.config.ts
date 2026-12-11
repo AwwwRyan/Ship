@@ -24,6 +24,8 @@ export default defineConfig({
     browserName: 'chromium',
     viewport: { width: 1280, height: 900 },
   },
+  // Same tests in both; only `screenshots` (npm run screenshots) writes docs/screenshots/.
+  projects: [{ name: 'e2e' }, { name: 'screenshots' }],
   webServer: {
     command: 'node scripts/dev.mjs',
     url: 'http://localhost:5173',

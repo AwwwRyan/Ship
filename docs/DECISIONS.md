@@ -265,3 +265,10 @@ Decisions made in the design doc where the earlier docs were silent:
 | The picker pre-selects the most recently pushed repo; the chosen `owner/repo` sits where the Repo URL input is, beside Ship it | Saves a click, and Ship it lines up across tabs |
 | The web `call()` treats a body whose `error` isn't an object (Fastify's own 404) as no ErrorBody, and a 404 as NOT_FOUND | It used to build an ApiRefusal with an undefined code from `error: "Not Found"` |
 | The M7 signed-in screenshots use a session cookie signed with the dev-only default `SESSION_SECRET` for `AwwwRyan` (real public repo list from GitHub); the real OAuth flow was checked by hand | A scripted run can't complete GitHub's sign-in page; the picker renders the same either way |
+
+## Before M8 (2026-12-11)
+
+| Decision | Why |
+|---|---|
+| `npm run dev` preloads `scripts/dev-watchdog.mjs` into every node process it starts (`NODE_OPTIONS --import`, `SHIP_DEV_PID`); each exits within a second once dev.mjs is gone. dev.mjs also stops its children on SIGINT, SIGTERM, SIGHUP, SIGBREAK, an uncaught error and any child exiting | A killed process runs no handlers. On Linux and macOS its children (and `node --watch`'s inner API) kept 3001 and 5173: reproduced in a Linux container, gone with the watchdog. On Windows, libuv's job object already ends the tree when node is killed |
+| Screenshots are written only by `npm run screenshots`: a second Playwright project (`screenshots`) over the same tests; `npm run test:e2e` runs project `e2e`, which keeps the per-width layout checks and writes nothing | A normal test run must not change files in `docs/screenshots/`. Overrides M5's "screenshots are taken inside the tests" for `test:e2e` |

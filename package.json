@@ -15,9 +15,10 @@
     "typecheck": "tsc -b && tsc --noEmit -p apps/web",
     "test": "tsc -b && vitest run --project shared --project api --project web",
     "test:sandbox": "tsc -b && vitest run --project sandbox",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project e2e",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "screenshots": "playwright test --project screenshots"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

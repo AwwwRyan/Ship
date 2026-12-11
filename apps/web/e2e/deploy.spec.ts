@@ -5,9 +5,9 @@ import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { LineEvent, PublicDeployment } from '@ship/shared';
 import { makeZip } from '../../api/src/test/makeZip';
+import { shotPath } from './shots';
 
 const FIXTURES = join(import.meta.dirname, '../../../fixtures');
-const SHOTS = join(import.meta.dirname, '../../../docs/screenshots/m5');
 const WIDTHS = [1280, 390, 360];
 const BUILD_MS = 5 * 60_000;
 
@@ -37,7 +37,8 @@ async function shoot(page: Page, name: string) {
         .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
         .toBeLessThan(2);
     }
-    await page.screenshot({ path: join(SHOTS, `${name}-${width}.png`), fullPage: true });
+    const path = shotPath('m5', `${name}-${width}`);
+    if (path) await page.screenshot({ path, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 }

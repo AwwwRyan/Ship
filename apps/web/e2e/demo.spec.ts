@@ -1,9 +1,8 @@
 // M6 done-when: the demo repo, shipped from the landing page with no extra input, is LIVE in
 // under 2 minutes. Needs GitHub and Docker; skipped offline (or with SHIP_E2E_OFFLINE=1).
-import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { shotPath } from './shots';
 
-const SHOTS = join(import.meta.dirname, '../../../docs/screenshots/m6');
 const LIVE_WITHIN_MS = 2 * 60_000;
 
 test('the demo repo ships from the landing page and is live in under 2 minutes', async ({ page, context }) => {
@@ -51,7 +50,8 @@ test('the demo repo ships from the landing page and is live in under 2 minutes',
     // not where a stitched full-page capture would paint it.
     const height = await site.evaluate(() => document.documentElement.scrollHeight);
     await site.setViewportSize({ width, height });
-    await site.screenshot({ path: join(SHOTS, `demo-site-${width}.png`) });
+    const path = shotPath('m6', `demo-site-${width}`);
+    if (path) await site.screenshot({ path });
   }
   expect(errors).toEqual([]);
   await site.close();
