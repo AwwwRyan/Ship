@@ -1,0 +1,192 @@
+/* Build view and /d/:id (SPEC 8.2, Q6): slim yard bar on top, console ground below,
+   label on the right of the log; on phones the label stacks above it. */
+.shipment {
+  background: var(--console);
+  min-height: calc(100vh - 62px);
+}
+
+.shipment__inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--s-8) var(--gutter) var(--s-12);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  grid-template-areas: 'log label';
+  gap: var(--s-6);
+  align-items: start;
+}
+
+.shipment__label {
+  grid-area: label;
+  min-width: 0;
+}
+
+.shipment .log {
+  grid-area: log;
+}
+
+.shipment__placeholder {
+  padding: var(--s-6);
+  border: 1px dashed var(--console-line);
+  color: var(--console-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+}
+
+/* ---------- label actions ---------- */
+.manifest__actions {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4);
+  border-bottom: var(--rule-dashed);
+}
+
+.manifest__note,
+.manifest__reason {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.manifest__note {
+  color: var(--ink-muted);
+}
+
+.manifest > .manifest__note {
+  padding: var(--s-4);
+  border-bottom: var(--rule-dashed);
+}
+
+.manifest__url {
+  display: flex;
+  border: var(--rule);
+  min-width: 0;
+}
+
+.manifest__url-text {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  line-height: 1.5;
+  align-self: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.manifest__copy {
+  flex: none;
+  min-height: 44px;
+  min-width: 10ch;
+  padding: 0 var(--s-3);
+  border-left: var(--rule);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  font-weight: 600;
+  transition:
+    background-color var(--t-color) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.manifest__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.manifest__visit,
+.manifest__scuttle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--s-6);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 24px;
+  text-transform: uppercase;
+  text-decoration: none;
+  border: var(--rule);
+  transition:
+    background-color var(--t-color) ease,
+    color var(--t-color) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.manifest__visit {
+  background: var(--signal);
+  color: var(--ink);
+}
+
+.manifest__scuttle {
+  background: transparent;
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .manifest__visit:hover {
+    background: var(--ink);
+    color: var(--signal);
+  }
+  .manifest__scuttle:hover,
+  .manifest__copy:hover {
+    background: var(--concrete);
+  }
+}
+
+.manifest__visit:active,
+.manifest__scuttle:active,
+.manifest__copy:active {
+  transform: translateY(1px);
+}
+
+/* ---------- not found ---------- */
+.missing {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--s-16) var(--gutter);
+  display: grid;
+  justify-items: start;
+  gap: var(--s-4);
+  color: var(--console-text);
+}
+
+.missing__code {
+  color: var(--console-muted);
+}
+
+.missing__title {
+  font-size: var(--text-h2);
+  line-height: 0.95;
+}
+
+.missing p {
+  color: var(--console-body);
+}
+
+.missing :focus-visible {
+  outline-color: var(--console-text);
+}
+
+@media (max-width: 899px) {
+  .shipment__inner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'label' 'log';
+    padding-top: var(--s-6);
+  }
+  .shipment__label {
+    max-width: 520px;
+    width: 100%;
+  }
+}
+
+@media (max-width: 699px) {
+  .shipment__inner {
+    padding-top: var(--s-4);
+    gap: var(--s-4);
+  }
+  .manifest__buttons > * {
+    flex: 1;
+  }
+}

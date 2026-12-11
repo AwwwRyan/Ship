@@ -70,6 +70,76 @@ input {
   outline-offset: 3px;
 }
 
+/* Focus moves to <main> from the skip link and on route changes; no ring on the whole page. */
+main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: var(--s-2);
+  left: var(--s-2);
+  z-index: 10;
+  padding: var(--s-2) var(--s-4);
+  background: var(--ink);
+  color: var(--label);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  translate: 0 calc(-100% - var(--s-4));
+}
+
+.skip-link:focus-visible {
+  translate: 0 0;
+  outline-color: var(--signal);
+}
+
+/* Landing → build view (DESIGN 7): the header morphs into the slim bar, the example label into
+   the real one, and the console slides in. View Transitions animate snapshots with transform
+   and opacity; App skips the transition under reduced motion. */
+::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(root) {
+  animation: vt-fade-out 160ms var(--ease-out) both;
+}
+
+::view-transition-new(root) {
+  animation: vt-fade-in 200ms var(--ease-out) 80ms both;
+}
+
+/* The header keeps its left edge while it shrinks, instead of stretching. */
+::view-transition-old(site-header),
+::view-transition-new(site-header) {
+  height: 100%;
+  object-fit: none;
+  object-position: left center;
+}
+
+::view-transition-new(console) {
+  animation: vt-console-in 280ms var(--ease-out) both;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-console-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

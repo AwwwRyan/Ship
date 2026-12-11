@@ -1,5 +1,7 @@
 .header {
   border-bottom: var(--rule);
+  background: var(--concrete);
+  view-transition-name: site-header;
 }
 
 .header__inner {
@@ -14,6 +16,10 @@
 
 .header--compact .header__inner {
   padding-block: var(--s-3);
+}
+
+.header--compact .header__wordmark {
+  font-size: 28px;
 }
 
 .header__brand {

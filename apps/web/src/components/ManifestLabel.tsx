@@ -10,12 +10,19 @@ export interface ManifestLabelProps {
   label: string;
   sitesDomain: string;
   origin: string;
-  branch: string;
+  /** null for zip uploads: the field reads Source · Zip upload. */
+  branch: string | null;
   cargo: string;
   build: string;
   status: Status;
+  queuePosition?: number | null;
+  finalHour?: boolean;
   /** The countdown, or null before the site is live. */
   departs: ReactNode;
+  /** Orange header strip while the deployment is in the queue or building (Q6). */
+  active?: boolean;
+  /** Actions and notes under the fields. */
+  children?: ReactNode;
   /** The landing's sample: says EXAMPLE instead of the id, and is labelled as such for screen readers. */
   example?: boolean;
 }
@@ -32,11 +39,16 @@ export function ManifestLabel(props: ManifestLabelProps) {
     status,
     departs,
     example,
+    queuePosition,
+    finalHour,
+    active,
+    children,
   } = props;
 
   return (
     <article
       className="manifest"
+      data-active={active || undefined}
       aria-label={
         example ? 'Example shipping manifest' : `Shipping manifest ${id}`
       }
@@ -58,8 +70,8 @@ export function ManifestLabel(props: ManifestLabelProps) {
           <dd className="manifest__value">{origin}</dd>
         </div>
         <div className="manifest__field">
-          <dt className="caps">Branch</dt>
-          <dd className="manifest__value">{branch}</dd>
+          <dt className="caps">{branch === null ? 'Source' : 'Branch'}</dt>
+          <dd className="manifest__value">{branch ?? 'Zip upload'}</dd>
         </div>
         <div className="manifest__field">
           <dt className="caps">Cargo</dt>
@@ -73,10 +85,11 @@ export function ManifestLabel(props: ManifestLabelProps) {
           <dt className="caps">Departs in</dt>
           <dd className="manifest__departs-row">
             <span className="manifest__countdown">{departs ?? '--:--:--'}</span>
-            <Stamp status={status} />
+            <Stamp status={status} queuePosition={queuePosition} finalHour={finalHour} />
           </dd>
         </div>
       </dl>
+      {children}
       <div className="manifest__barcode">
         <Barcode id={id} />
       </div>

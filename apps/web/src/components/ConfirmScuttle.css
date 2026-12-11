@@ -1,0 +1,76 @@
+.confirm {
+  margin: auto;
+  width: min(440px, calc(100vw - 2 * var(--gutter)));
+  padding: var(--s-6);
+  background: var(--label);
+  color: var(--ink);
+  border: var(--rule);
+}
+
+.confirm::backdrop {
+  background: rgb(22 22 26 / 0.6);
+}
+
+.confirm__title {
+  font-size: 36px;
+  line-height: 1;
+}
+
+.confirm__text {
+  margin-top: var(--s-3);
+}
+
+.confirm__error {
+  margin-top: var(--s-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+}
+
+.confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}
+
+.confirm__actions button {
+  min-height: 44px;
+  padding: 0 var(--s-4);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 22px;
+  text-transform: uppercase;
+  border: var(--rule);
+  transition:
+    background-color var(--t-color) ease,
+    color var(--t-color) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.confirm__keep {
+  background: var(--label);
+}
+
+.confirm__scuttle {
+  background: var(--ink);
+  color: var(--label);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .confirm__keep:hover {
+    background: var(--concrete);
+  }
+  .confirm__scuttle:hover {
+    background: var(--signal);
+    color: var(--ink);
+  }
+}
+
+.confirm__actions button:active {
+  transform: translateY(1px);
+}
+
+.confirm__scuttle:disabled {
+  cursor: progress;
+}

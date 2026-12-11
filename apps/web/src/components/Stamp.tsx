@@ -1,3 +1,4 @@
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { STAMPS, type Status } from '@ship/shared';
 import './Stamp.css';
 
@@ -28,11 +29,23 @@ export function Stamp({
   if (status === 'live' && finalHour) text = 'FINAL HOUR';
   const tone = status === 'live' ? 'signal' : 'ink';
 
+  // Thunk only when the word changes in front of the reader, never on first paint (DESIGN 7).
+  const shown = useRef(text);
+  const el = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (shown.current === text || !el.current) return;
+    shown.current = text;
+    el.current.removeAttribute('data-thunk');
+    void el.current.offsetWidth; // restart the keyframes for each new word
+    el.current.setAttribute('data-thunk', '');
+  }, [text]);
+
   return (
     <span
+      ref={el}
       className="stamp"
       data-tone={tone}
-      style={{ rotate: `${finalHour ? -4 : TILT[status]}deg` }}
+      style={{ '--tilt': `${finalHour ? -4 : TILT[status]}deg` } as CSSProperties}
     >
       {text}
     </span>

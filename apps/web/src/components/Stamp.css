@@ -7,9 +7,28 @@
   white-space: nowrap;
   border: 3px solid currentColor;
   color: var(--ink);
+  rotate: var(--tilt);
 }
 
 /* --signal-text, not --signal: the stamp is text on the label and must pass 3:1. */
 .stamp[data-tone='signal'] {
   color: var(--signal-text);
+}
+
+/* The rubber stamp lands: a little big and off-angle, then settles. Rare, so keyframes are fine. */
+.stamp[data-thunk] {
+  animation: stamp-thunk 180ms var(--ease-out);
+}
+
+@keyframes stamp-thunk {
+  from {
+    scale: 1.12;
+    rotate: calc(var(--tilt) + 3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp[data-thunk] {
+    animation: none;
+  }
 }

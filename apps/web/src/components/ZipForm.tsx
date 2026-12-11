@@ -1,5 +1,7 @@
 import { useId, useState, type DragEvent, type FormEvent } from 'react';
 import { message, ZIP_MAX_BYTES } from '@ship/shared';
+import { ApiRefusal } from '../api';
+import { Notice } from './Notice';
 import './ZipForm.css';
 
 export interface ZipSubmit {
@@ -14,12 +16,18 @@ const touch = matchMedia('(pointer: coarse)').matches;
 /** Pick or drop a zip (SPEC 3.3). Size and type are checked here too, so a bad file never uploads. */
 export function ZipForm({
   onSubmit,
+  initialName = '',
 }: {
-  onSubmit: (value: ZipSubmit) => void;
+  /** Resolves once shipped; an ApiRefusal is shown under the form. */
+  onSubmit: (value: ZipSubmit) => Promise<void>;
+  /** Try again after a failed zip build: the name comes back, the zip must be picked again (CUJ 3). */
+  initialName?: string;
 }) {
   const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState('');
-  const [nameEdited, setNameEdited] = useState(false);
+  const [name, setName] = useState(initialName);
+  const [nameEdited, setNameEdited] = useState(initialName !== '');
+  const [refusal, setRefusal] = useState<ApiRefusal | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const id = useId();
@@ -49,7 +57,14 @@ export function ZipForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (file) onSubmit({ name: name.trim(), file });
+    if (!file || busy) return;
+    setBusy(true);
+    setRefusal(null);
+    onSubmit({ name: name.trim(), file })
+      .catch((err: unknown) =>
+        setRefusal(err instanceof ApiRefusal ? err : new ApiRefusal('NETWORK', String(err))),
+      )
+      .finally(() => setBusy(false));
   }
 
   return (
@@ -101,6 +116,7 @@ export function ZipForm({
             setName(e.target.value);
             setNameEdited(true);
           }}
+          aria-invalid={refusal?.code === 'NAME_NOT_ALLOWED' || undefined}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
@@ -110,11 +126,13 @@ export function ZipForm({
           className="ship-button"
           type="submit"
           disabled={!file}
+          aria-disabled={busy || undefined}
           aria-describedby={file ? undefined : `${id}-zip-help`}
         >
-          Ship it
+          {busy ? 'Shipping' : 'Ship it'}
         </button>
       </div>
+      {refusal && <Notice error={refusal} />}
     </form>
   );
 }

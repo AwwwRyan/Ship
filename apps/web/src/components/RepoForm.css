@@ -107,3 +107,13 @@
     margin-block: -13px;
   }
 }
+
+.repo__error {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  color: var(--signal-text-sm);
+}
+
+.ship-button[aria-disabled='true'] {
+  cursor: progress;
+}

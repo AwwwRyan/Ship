@@ -1,7 +1,9 @@
 .manifest {
   background: var(--label);
+  color: var(--ink);
   border: var(--rule);
   container-type: inline-size;
+  view-transition-name: manifest;
 }
 
 .manifest__strip {
@@ -12,6 +14,15 @@
   background: var(--ink);
   color: var(--label);
   font-size: var(--text-mono-sm);
+  transition:
+    background-color var(--t-color) ease,
+    color var(--t-color) ease;
+}
+
+/* Ink on signal, about 4.6:1. */
+.manifest[data-active] .manifest__strip {
+  background: var(--signal);
+  color: var(--ink);
 }
 
 .manifest__fields {

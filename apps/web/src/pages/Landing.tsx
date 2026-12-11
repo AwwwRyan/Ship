@@ -20,7 +20,7 @@ import {
   tabId,
   type Source,
 } from '../components/SourceTabs';
-import { ZipForm } from '../components/ZipForm';
+import { ZipForm, type ZipSubmit } from '../components/ZipForm';
 import './Landing.css';
 
 const HOURS = SITE_LIFETIME_MS / 3_600_000;
@@ -93,18 +93,23 @@ function useShippedCount() {
   return count;
 }
 
-export function Landing() {
-  const [source, setSource] = useState<Source>('repo');
+export function Landing({
+  onShipZip,
+  retryZipName,
+}: {
+  onShipZip: (value: ZipSubmit) => Promise<void>;
+  /** Set by Try again on a failed zip build: opens the Upload tab with the name filled in. */
+  retryZipName?: string;
+}) {
+  const [source, setSource] = useState<Source>(retryZipName === undefined ? 'repo' : 'zip');
   const shipped = useShippedCount();
   // +999 so the first second reads 23:59:59, not 23:59:58.
   const [exampleExpires] = useState(() => Date.now() + EXAMPLE_MS + 999);
-  // shortcut: submitting does nothing until M5 wires POST /api/deployments.
-  const notYet = () => {};
 
   return (
     <>
       <Header />
-      <main>
+      <main id="main" tabIndex={-1}>
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero__copy">
             <p className="hero__tag caps">
@@ -122,6 +127,8 @@ export function Landing() {
 
             <div className="hero__form">
               <SourceTabs value={source} onChange={setSource} />
+              {/* All panels share one grid cell, so switching tabs never moves the page. */}
+              <div className="hero__panels">
               <div
                 id={panelId('github')}
                 role="tabpanel"
@@ -147,7 +154,7 @@ export function Landing() {
                 aria-labelledby={tabId('repo')}
                 hidden={source !== 'repo'}
               >
-                <RepoForm onSubmit={notYet} />
+                <RepoForm />
               </div>
               <div
                 id={panelId('zip')}
@@ -155,7 +162,8 @@ export function Landing() {
                 aria-labelledby={tabId('zip')}
                 hidden={source !== 'zip'}
               >
-                <ZipForm onSubmit={notYet} />
+                <ZipForm onSubmit={onShipZip} initialName={retryZipName} />
+              </div>
               </div>
             </div>
           </div>

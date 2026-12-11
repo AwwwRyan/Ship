@@ -1,0 +1,181 @@
+/* The console (DESIGN 3, 6): warm near-black, mono, one orange signal. */
+.log {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  background: var(--console-panel);
+  border: 1px solid var(--console-line);
+  color: var(--console-body);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  view-transition-name: console;
+}
+
+.log__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--console-line);
+}
+
+.log__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: 600;
+  text-transform: none;
+  color: var(--console-text);
+}
+
+.log__dot {
+  width: 10px;
+  height: 10px;
+  background: var(--console-muted);
+}
+
+.log[data-running] .log__dot {
+  background: var(--signal);
+}
+
+.log__status {
+  color: var(--console-text);
+  font-size: var(--text-mono-sm);
+}
+
+.log__resources {
+  margin-left: auto;
+  color: var(--console-muted);
+  font-size: var(--text-mono-sm);
+}
+
+.log__body {
+  overflow: auto;
+  height: clamp(320px, calc(100vh - 220px), 720px);
+  padding: var(--s-3) 0;
+  scrollbar-color: var(--console-line) transparent;
+}
+
+.log__body:focus-visible {
+  outline: 2px solid var(--console-text);
+  outline-offset: -2px;
+}
+
+.log__empty {
+  padding: var(--s-2) var(--s-4);
+  color: var(--console-muted);
+}
+
+.log__lines {
+  list-style: none;
+}
+
+.log__line {
+  display: grid;
+  grid-template-columns: 8ch 7ch minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: 2px var(--s-4);
+  line-height: 1.6;
+  border-left: 2px solid transparent;
+}
+
+.log__time {
+  color: var(--console-time);
+  font-variant-numeric: tabular-nums;
+}
+
+.log__step {
+  color: var(--console-muted);
+}
+
+.log__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log__line[data-current] .log__text,
+.log__line[data-error] .log__text {
+  color: var(--signal);
+}
+
+/* The failing step: a signal rule down its lines, its name in signal. */
+.log__line[data-failed] {
+  border-left-color: var(--signal);
+}
+
+.log__line[data-failed] .log__step {
+  color: var(--signal);
+}
+
+.log__cursor {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.1em;
+  margin-left: 0.3em;
+  vertical-align: text-bottom;
+  background: var(--signal);
+}
+
+.log__jump {
+  position: absolute;
+  right: var(--s-4);
+  bottom: var(--s-4);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  background: var(--console-raise);
+  color: var(--console-text);
+  border: 1px solid var(--console-line);
+  transition:
+    border-color var(--t-color) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .log__jump:hover {
+    border-color: var(--console-muted);
+  }
+}
+
+.log__jump:active {
+  transform: translateY(1px);
+}
+
+.log__jump:focus-visible {
+  outline-color: var(--console-text);
+}
+
+@media (max-width: 699px) {
+  .log {
+    font-size: var(--text-mono-sm);
+  }
+  .log__resources {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .log__line {
+    grid-template-columns: 8ch minmax(0, 1fr);
+    column-gap: var(--s-2);
+    padding-inline: var(--s-3);
+  }
+  /* The step moves under the time on phones, so messages keep their width. */
+  .log__step {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .log__text {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .log__body {
+    height: clamp(280px, 60vh, 560px);
+  }
+  .log__jump {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,22 @@
+.notice {
+  padding: var(--s-3) var(--s-4);
+  background: var(--label);
+  border: var(--rule);
+  border-left-width: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  line-height: 1.6;
+}
+
+.notice__sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  margin-top: var(--s-2);
+  list-style: none;
+}
+
+.notice__sites a {
+  display: inline-block;
+  padding-block: var(--s-1);
+}

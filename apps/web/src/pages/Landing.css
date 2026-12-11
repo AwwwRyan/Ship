@@ -69,6 +69,21 @@
   max-width: 640px;
 }
 
+.hero__panels {
+  display: grid;
+}
+
+.hero__panels > [role='tabpanel'] {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+/* Hidden panels keep their space (and stay out of the tab order and accessibility tree). */
+.hero__panels > [role='tabpanel'][hidden] {
+  display: block;
+  visibility: hidden;
+}
+
 .hero__label {
   padding-top: var(--s-2);
 }
