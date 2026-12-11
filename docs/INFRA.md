@@ -43,6 +43,10 @@ SSH: `ssh aryan@3.25.24.180` (key-only). Browser fallback: Lightsail
    noticed early (design doc R1).
 5. Create the fine-grained `GITHUB_TOKEN` (public repositories, read-only)
    and write its expiry date here: `GITHUB_TOKEN expires: ____-__-__`.
+   "Public repositories" only is a security control, not a preference: the
+   tarball download sends this token, so a token that can read private repos
+   could fetch a repo that turned private after Ship's lookup. Never use a
+   classic token or one from `gh auth token`.
    Renew it before then; an expired token makes every repo deploy fail.
 
 ## 3. Protect the portfolio and Caddy from the OOM killer
