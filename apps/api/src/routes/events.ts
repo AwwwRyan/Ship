@@ -72,7 +72,8 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
     };
 
     const offLine = logbus.subscribe(id, (line) => (backlogDone ? sendLine(line) : pending.push(line)));
-    const offChange = logbus.onChange(sendStatus);
+    // Statuses wait for the stored lines: a `done` mid-backlog would close the stream short.
+    const offChange = logbus.onChange(() => backlogDone && sendStatus());
     const keepalive = setInterval(() => !res.writableEnded && res.write(': keepalive\n\n'), KEEPALIVE_MS);
     open.add(res);
     let cleaned = false;

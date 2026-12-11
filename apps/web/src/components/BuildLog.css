@@ -158,19 +158,16 @@
     margin-left: 0;
     flex-basis: 100%;
   }
+  /* Phones: time and step on a small first row, the message full width under them. */
   .log__line {
     grid-template-columns: 8ch minmax(0, 1fr);
     column-gap: var(--s-2);
+    row-gap: 0;
+    padding-block: var(--s-1);
     padding-inline: var(--s-3);
   }
-  /* The step moves under the time on phones, so messages keep their width. */
-  .log__step {
-    grid-column: 1;
-    grid-row: 2;
-  }
   .log__text {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-column: 1 / -1;
   }
   .log__body {
     height: clamp(280px, 60vh, 560px);

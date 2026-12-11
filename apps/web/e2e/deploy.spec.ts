@@ -26,6 +26,8 @@ function zipOf(name: string) {
 async function shoot(page: Page, name: string) {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width > 700 ? 900 : 844 });
+    // Let the landing → build view transition (and any stamp thunk) finish first.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     await page.evaluate(() => new Promise(requestAnimationFrame));
     await page.screenshot({ path: join(SHOTS, `${name}-${width}.png`), fullPage: true });
   }
@@ -212,6 +214,10 @@ test('an unknown id shows not found', async ({ page }) => {
 test('landing: skip link, steady tabs, repo URL check', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'Repo URL' })).toBeVisible(); // rendered
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  expect((await skip.boundingBox())!.y).toBeLessThan(0); // off-screen until focused
+  await shoot(page, 'landing');
+  await page.mouse.move(0, 0);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await page.keyboard.press('Enter');

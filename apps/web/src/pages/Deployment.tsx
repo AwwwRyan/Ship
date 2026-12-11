@@ -11,6 +11,7 @@ import { getToken } from '../tokens';
 import './Deployment.css';
 
 const CARGO: Record<Framework, string> = { static: 'Plain static', vite: 'Vite', cra: 'Create React App' };
+const ENDED = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const IN_PROGRESS = new Set(['queued', 'fetching', 'installing', 'building', 'publishing']);
 
 /** The sites domain as shown under the label: the URL's host without the label. */
@@ -44,6 +45,7 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
     <>
       <Header compact />
       <main id="main" tabIndex={-1} className="shipment">
+        <h1 className="visually-hidden">Shipment {d?.label ?? id.toUpperCase()}</h1>
         <div className="shipment__inner">
           <div className="shipment__label">
             {d ? (
@@ -70,7 +72,13 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
                 departs={
                   d.status === 'live' && d.expiresAt ? (
                     <Countdown expiresAt={d.expiresAt} clockOffset={clockOffset} />
-                  ) : null
+                  ) : (d.status === 'departed' || d.status === 'scuttled') && d.endedAt ? (
+                    <span className="manifest__pending">Ended {ENDED.format(d.endedAt)}</span>
+                  ) : (
+                    <span className="manifest__pending">
+                      {running ? '24 hours, once live' : 'Not shipped'}
+                    </span>
+                  )
                 }
               >
                 <Actions
@@ -227,7 +235,6 @@ export function Missing() {
       <Header compact />
       <main id="main" tabIndex={-1} className="shipment shipment--missing">
         <div className="missing">
-          <p className="caps missing__code">404 · no manifest</p>
           <h1 className="missing__title">Nothing shipped here.</h1>
           <p>There's no shipment with that id. Old shipments are cleared 7 days after they depart.</p>
           <a className="manifest__visit" href="/" onClick={goHome}>

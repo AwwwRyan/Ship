@@ -33,6 +33,16 @@
   font-size: var(--text-mono-sm);
 }
 
+/* Before the clock starts: plain words, not a row of dashes in display type. */
+.manifest__pending {
+  display: block;
+  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
 /* ---------- label actions ---------- */
 .manifest__actions {
   display: grid;
@@ -150,10 +160,6 @@
   justify-items: start;
   gap: var(--s-4);
   color: var(--console-text);
-}
-
-.missing__code {
-  color: var(--console-muted);
 }
 
 .missing__title {

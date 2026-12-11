@@ -70,12 +70,12 @@ outside a container's mounted folder.
 
 ## M5: Build view and deployment page
 
-- [ ] SSE endpoint (backlog + live lines + status events).
-- [ ] Landing → build view transition (DESIGN section 7), URL becomes `/d/:id`.
-- [ ] Build log component, manifest label with live stamp and countdown,
+- [x] SSE endpoint (backlog + live lines + status events).
+- [x] Landing → build view transition (DESIGN section 7), URL becomes `/d/:id`.
+- [x] Build log component, manifest label with live stamp and countdown,
       copy URL, visit, scuttle (when this browser has the token).
-- [ ] Failure state with the failing step marked and Try again.
-- [ ] `/d/:id` loads directly; works for departed deployments.
+- [x] Failure state with the failing step marked and Try again.
+- [x] `/d/:id` loads directly; works for departed deployments.
 
 **Done when:** a Playwright test goes landing → upload fixture → watches
 the log → LIVE → opens the site; screenshots at 1280/390/360 pass the audits.

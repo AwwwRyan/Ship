@@ -98,7 +98,7 @@ Run from the repo root (PowerShell or any shell). Node 24+.
 | `npm test` | `tsc -b`, then Vitest (projects: shared, api, web) |
 | `npm run test:sandbox` | Real Docker builds of the M4 fixtures (about 14 minutes). Windows: needs `BUILDS_DIR` in WSL2 (ARCHITECTURE 9) |
 | `npm run build` | `tsc -b` (api to `apps/api/dist`), then Vite build to `apps/web/dist` |
-| `npm run test:e2e` | Playwright (from M5) |
+| `npm run test:e2e` | Playwright: starts the dev stack on its own `.data/e2e/` data, deploys the fixtures through the UI (Docker needed), writes `docs/screenshots/m5/`. First time: `npx playwright install chromium` |
 | `npm run format` | Prettier, writes changes (docs and `*.md` are ignored) |
 
 Dev URLs: app http://localhost:5173, API http://127.0.0.1:3001/api/status.
