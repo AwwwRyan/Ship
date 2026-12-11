@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { create, WriteEntry } from 'tar';
 import { makeTarball, type TarEntry } from '../test/makeTarball.js';
 import { extractTarball } from './fetch.js';
 
@@ -78,6 +79,25 @@ describe('extractTarball', () => {
   it('stops a download over 100 MB, even outside the root folder', async () => {
     const huge = [{ path: 'other/big.bin', data: new Uint8Array(101 * MB) }, { path: 'site/index.html', data: 'hi' }];
     expect(await code(run(huge, '/site', { gzip: false }))).toBe('REPO_TOO_LARGE');
+  });
+
+  it('refuses a gzip bomb (tar stops past 1000x the compressed size)', async () => {
+    const bomb = Array.from({ length: 3 }, (_, i) => ({ path: `other/${i}.bin`, data: new Uint8Array(100 * MB) }));
+    expect(await code(run(bomb, '/site'))).toBe('UNSAFE_ARCHIVE');
+  });
+
+  it('stops at 1 GB unpacked in total by header size, even outside the root folder', async () => {
+    // The body is made only as tar reads it; the refusal must come from the header, before any of it.
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += MB;
+        c.enqueue(new Uint8Array(MB));
+      },
+    });
+    const huge = create({}, [new WriteEntry({ path: 'x/other/huge.bin', size: 1100 * MB }, body)]);
+    expect(await code(extractTarball(huge, dest, '/site'))).toBe('REPO_TOO_LARGE');
+    expect(pulled).toBeLessThan(100 * MB);
   });
 
   it('skips package manager config with a note', async () => {

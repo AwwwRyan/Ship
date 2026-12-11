@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CreateDeploymentResponse, ErrorBody, PublicDeployment, StatusResponse, MeResponse } from '@ship/shared';
 import { runDeployment } from '../pipeline/run.js';
 import { Queue } from '../queue.js';
+import { makeTarball, type TarEntry } from '../test/makeTarball.js';
 import { makeZip, type ZipEntry } from '../test/makeZip.js';
 import { APP_ORIGIN, fixtureEntries, multipart, testServer } from '../test/server.js';
 
@@ -408,5 +409,120 @@ describe('dev site serving', () => {
     const { created } = await shipStatic();
     const res = await server.app.inject({ method: 'POST', url: '/', headers: { host: `${created.label}.ship.localhost:3001` } });
     expect(res.statusCode).toBe(405);
+  });
+});
+
+describe('repo URL deploys (M6)', () => {
+  type Repo = { private?: boolean; size?: number; branches?: string[]; tar?: TarEntry[] };
+  let repos: Record<string, Repo>;
+  let calls: string[];
+  const staticTar = (): TarEntry[] =>
+    fixtureEntries('static').map((e) => ({ path: e.name.slice('static/'.length), data: e.data }));
+
+  beforeEach(() => {
+    calls = [];
+    repos = {
+      'awwwryan/ship-demo': { tar: staticTar() },
+      'a/site': { tar: staticTar(), branches: ['main', 'dev'] },
+      'a/secret': { private: true },
+      'a/huge': { size: 102_401 },
+    };
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const url = new URL(String(input));
+      calls.push(url.href);
+      if (url.hostname === 'codeload.github.com') {
+        const [, owner, name] = url.pathname.split('/');
+        return new Response(makeTarball(repos[`${owner}/${name}`.toLowerCase()]!.tar!));
+      }
+      const [, , owner, name, kind, ...rest] = url.pathname.split('/');
+      const repo = repos[`${owner}/${name}`.toLowerCase()];
+      if (!repo || repo.private) return new Response('{}', { status: 404 });
+      if (kind === 'tarball')
+        return new Response(null, { status: 302, headers: { location: `https://codeload.github.com/${owner}/${name}/legacy.tar.gz` } });
+      if (kind === 'branches') return new Response('{}', { status: repo.branches?.includes(rest.join('/')) ? 200 : 404 });
+      return Response.json({ private: false, default_branch: 'main', size: repo.size ?? 10 });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const deploy = (source: Record<string, unknown>, ip = freshIp()) =>
+    server.app.inject({
+      method: 'POST',
+      url: '/api/deployments',
+      remoteAddress: ip,
+      payload: { source: { type: 'repo', ...source } },
+      headers: { origin: APP_ORIGIN },
+    });
+
+  it('deploys a repo, keeping its branch and root folder', async () => {
+    const res = await deploy({ url: 'https://github.com/a/site/tree/dev' });
+    expect(res.statusCode, res.body).toBe(201);
+    const created = res.json<CreateDeploymentResponse>();
+    expect(created.label).toMatch(/^site-[a-z0-9]{4}$/);
+    const d = await settle(created.id);
+    expect(d).toMatchObject({ status: 'live', sourceType: 'repo', origin: 'a/site', branch: 'dev', root: '/', framework: 'static' });
+    expect((await site(d.label)).body).toContain('Static fixture');
+    buildsEmpty();
+  });
+
+  it('records the default branch from the lookup when none is given', async () => {
+    const d = await settle((await deploy({ url: 'github.com/a/site' })).json<CreateDeploymentResponse>().id);
+    expect(d).toMatchObject({ status: 'live', branch: 'main' });
+  });
+
+  it('deploys the demo repo without any lookup', async () => {
+    const res = await deploy({ url: 'github.com/AwwwRyan/ship-demo' });
+    const d = await settle(res.json<CreateDeploymentResponse>().id);
+    expect(d).toMatchObject({ status: 'live', origin: 'AwwwRyan/ship-demo', branch: null, root: '/' });
+    expect(calls).toEqual([
+      'https://api.github.com/repos/AwwwRyan/ship-demo/tarball',
+      'https://codeload.github.com/AwwwRyan/ship-demo/legacy.tar.gz',
+    ]);
+  });
+
+  it('fails a missing root folder at fetch, using no live slot', async () => {
+    const d = await settle((await deploy({ url: 'github.com/a/site', root: 'docs/' })).json<CreateDeploymentResponse>().id);
+    expect(d).toMatchObject({
+      status: 'failed',
+      root: '/docs',
+      error: { code: 'ROOT_NOT_FOUND', message: "There's no /docs folder in this repo.", step: 'fetch' },
+    });
+    buildsEmpty();
+  });
+
+  const refusals: [string, Record<string, unknown>, number, string][] = [
+    ['a bad URL', { url: 'gitlab.com/a/site' }, 400, 'BAD_REPO_URL'],
+    ['a missing URL', {}, 400, 'BAD_REPO_URL'],
+    ['a GitHub source before M7', { type: 'github', url: 'github.com/a/site' }, 400, 'BAD_REPO_URL'],
+    ['a missing repo', { url: 'github.com/a/nope' }, 422, 'REPO_NOT_FOUND'],
+    ['a private repo', { url: 'github.com/a/secret' }, 422, 'REPO_NOT_FOUND'],
+    ['a repo over 100 MB', { url: 'github.com/a/huge' }, 422, 'REPO_TOO_LARGE'],
+    ['a missing branch', { url: 'github.com/a/site', branch: 'gone' }, 422, 'BRANCH_NOT_FOUND'],
+    ['a branch with ..', { url: 'github.com/a/site', branch: 'a/../b' }, 422, 'BRANCH_NOT_FOUND'],
+    ['a branch in the URL with %', { url: 'github.com/a/site/tree/a%2Fb' }, 422, 'BRANCH_NOT_FOUND'],
+    ['a root folder outside the repo', { url: 'github.com/a/site', root: '../x' }, 422, 'ROOT_NOT_FOUND'],
+  ];
+  for (const [title, source, status, code] of refusals) {
+    it(`refuses ${title} with no row and no attempt`, async () => {
+      const ip = freshIp();
+      const before = server.app.ship.db.prepare('SELECT count(*) n FROM deployments').get();
+      const res = await deploy({ ...source }, ip);
+      expect(res.statusCode, res.body).toBe(status);
+      expect(errorOf(res).code).toBe(code);
+      expect(server.app.ship.db.prepare('SELECT count(*) n FROM deployments').get()).toEqual(before);
+      buildsEmpty();
+    });
+  }
+
+  it('refuses a branch with the SPEC copy', async () => {
+    expect(errorOf(await deploy({ url: 'github.com/a/site', branch: 'gone' })).message).toBe(
+      "There's no branch called gone in this repo.",
+    );
+  });
+
+  it('caches a refused lookup', async () => {
+    await deploy({ url: 'github.com/a/cached' });
+    await deploy({ url: 'github.com/a/cached' });
+    expect(calls.filter((c) => c.endsWith('/repos/a/cached'))).toHaveLength(1);
   });
 });

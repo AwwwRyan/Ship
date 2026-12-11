@@ -7,6 +7,8 @@ import { ApiError } from '../errors.js';
 import { entryRule, isPackageManagerConfig } from './extract.js';
 
 const FILE_TYPES = new Set(['File', 'OldFile', 'ContiguousFile']);
+// Every entry, skipped ones included: a gzip bomb outside the root folder still costs CPU to inflate.
+const TARBALL_MAX_UNPACKED_BYTES = 10 * REPO_MAX_DOWNLOAD_BYTES;
 
 /**
  * Extracts the contents of `root` ('/' or '/site') from a gzipped GitHub tarball into `dest`.
@@ -17,6 +19,7 @@ export async function extractTarball(body: ReadableStream<Uint8Array>, dest: str
   const rootPrefix = rootParts.map((p) => `${p}/`).join('');
   let files = 0;
   let bytes = 0;
+  let allBytes = 0;
   let rootFound = rootParts.length === 0;
   const removed: string[] = [];
   let refusal: ApiError | undefined;
@@ -44,6 +47,8 @@ export async function extractTarball(body: ReadableStream<Uint8Array>, dest: str
       strict: true,
       // `path` is the name before `strip`, so the prefix is removed here first.
       filter: (path, entry) => {
+        allBytes += entry.size;
+        if (allBytes > TARBALL_MAX_UNPACKED_BYTES) refuse('REPO_TOO_LARGE');
         const rel = path.slice(path.indexOf('/') + 1);
         if (!path.includes('/') || !rel.startsWith(rootPrefix)) return false;
         rootFound = true;
@@ -73,4 +78,24 @@ export async function extractTarball(body: ReadableStream<Uint8Array>, dest: str
   if (refusal) throw refusal;
   if (!rootFound) throw new ApiError('ROOT_NOT_FOUND', { folder: root });
   return { files, bytes, removed };
+}
+
+export interface RepoSource {
+  owner: string;
+  repo: string;
+  /** null: the repo's default branch */
+  branch: string | null;
+  /** '/' or '/site' */
+  root: string;
+}
+
+/** `owner/repo@branch:/root` (ARCHITECTURE 5); branch is empty for the default branch. */
+export const formatSourceRef = (s: RepoSource) => `${s.owner}/${s.repo}@${s.branch ?? ''}:${s.root}`;
+
+/** Owners, repos and branches never contain `@` or `:` (names.ts), so the first of each splits. */
+export function parseSourceRef(ref: string): RepoSource {
+  const at = ref.indexOf('@');
+  const colon = ref.indexOf(':', at);
+  const [owner, repo] = ref.slice(0, at).split('/') as [string, string];
+  return { owner, repo, branch: ref.slice(at + 1, colon) || null, root: ref.slice(colon + 1) };
 }

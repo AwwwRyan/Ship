@@ -250,8 +250,11 @@ test('landing: skip link, steady tabs, repo URL check', async ({ page }) => {
   await url.fill('gitlab.com/someone/site');
   await page.getByRole('button', { name: 'Ship it' }).click();
   await expect(page.getByRole('alert')).toHaveText("That doesn't look like a GitHub repo URL.");
+  // A refusal from the API, in SPEC copy, without leaving the page (no GitHub call: the branch is invalid).
   await url.fill('https://github.com/AwwwRyan/ship-demo');
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByLabel('Branch').fill('a..b');
   await page.getByRole('button', { name: 'Ship it' }).click();
-  await expect(page.getByRole('status')).toContainText('Repo deploys come next.');
-  expect(new URL(page.url()).pathname).toBe('/'); // no fake deploy
+  await expect(page.getByRole('alert')).toHaveText("There's no branch called a..b in this repo.");
+  expect(new URL(page.url()).pathname).toBe('/');
 });

@@ -1,4 +1,4 @@
-// One deployment through the pipeline (design doc section 4). Zip sources; repos arrive in M6.
+// One deployment through the pipeline (design doc section 4).
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BUILD_TIMEOUT_MS, SITE_LIFETIME_MS, type Status, type Step } from '@ship/shared';
@@ -9,6 +9,8 @@ import { ApiError } from '../errors.js';
 import type { LogBus } from '../logbus.js';
 import { detect } from './detect.js';
 import { extractZip, precheckZip } from './extract.js';
+import { extractTarball, parseSourceRef } from './fetch.js';
+import type { GitHub } from '../github.js';
 import { badgeTag, publish, validateOutput } from './publish.js';
 import { cleanupContainer, dockerRunArgs, openForContainer, runContainer, type ContainerStep } from './sandbox.js';
 
@@ -18,10 +20,12 @@ export interface RunContext {
   logbus: LogBus;
   log: FastifyBaseLogger;
   siteUrl: (label: string) => string;
+  github: GitHub;
 }
 
 interface Row {
   label: string;
+  source_type: string;
   source_ref: string;
   ended_at: number | null;
 }
@@ -31,7 +35,7 @@ const kb = (bytes: number) => `${Math.ceil(bytes / 1024)} KB`;
 /** `lowMemory`: the D19 memory wait ran out; fail with LOW_MEMORY through the usual failure path. */
 export async function runDeployment(ctx: RunContext, id: string, lowMemory = false): Promise<void> {
   const { db, config, logbus } = ctx;
-  const read = () => db.prepare('SELECT label, source_ref, ended_at FROM deployments WHERE id = ?').get(id) as Row | undefined;
+  const read = () => db.prepare('SELECT label, source_type, source_ref, ended_at FROM deployments WHERE id = ?').get(id) as Row | undefined;
   const row = read();
   if (!row || row.ended_at !== null) return;
 
@@ -83,10 +87,17 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
   try {
     if (lowMemory) throw new ApiError('LOW_MEMORY');
     setStatus('fetching');
-    log(`Unpacking ${row.source_ref}`);
-    const zip = join(work, 'upload.zip');
-    const { prefix } = await precheckZip(zip);
-    const unpacked = await extractZip(zip, src, prefix);
+    let unpacked;
+    if (row.source_type === 'zip') {
+      log(`Unpacking ${row.source_ref}`);
+      const zip = join(work, 'upload.zip');
+      const { prefix } = await precheckZip(zip);
+      unpacked = await extractZip(zip, src, prefix);
+    } else {
+      const { owner, repo, branch, root } = parseSourceRef(row.source_ref);
+      log(`Fetching ${owner}/${repo}@${branch ?? 'default branch'}${root === '/' ? '' : `, folder ${root}`}`);
+      unpacked = await extractTarball(await ctx.github.tarball(owner, repo, branch, deadline.signal), src, root);
+    }
     log(`Unpacked ${unpacked.files} files (${kb(unpacked.bytes)})`);
     if (unpacked.removed.length)
       log(`Removed ${unpacked.removed.join(', ')}: Ship installs from the npm registry only`);
@@ -156,7 +167,9 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     log(`Live at ${ctx.siteUrl(row.label)}`);
     logbus.changed(); // after the last line: streams close on LIVE
   } catch (err) {
-    const error = err instanceof ApiError ? err : new ApiError('BUILD_FAILED', { step });
+    // The deadline aborts a download mid-stream as a plain AbortError.
+    const error =
+      err instanceof ApiError ? err : deadline.signal.aborted ? new ApiError('TIMEOUT') : new ApiError('BUILD_FAILED', { step });
     if (!(err instanceof ApiError)) ctx.log.error({ err, id }, 'pipeline error');
     log(error.message);
     // A refused Next.js app still shows what was detected in its Cargo field.

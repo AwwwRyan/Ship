@@ -1,31 +1,46 @@
 import { useId, useState, type FormEvent } from 'react';
 import { DEMO_REPO, message, parseRepoUrl } from '@ship/shared';
+import { ApiRefusal } from '../api';
 import { MoreOptions, type RepoOptions } from './MoreOptions';
-import './Notice.css';
+import { Notice } from './Notice';
 import './RepoForm.css';
 
 export interface RepoSubmit extends RepoOptions {
   url: string;
 }
 
-export function RepoForm() {
+// Refusals about the URL itself mark the input invalid; the rest only show the notice.
+const URL_REFUSALS = new Set(['BAD_REPO_URL', 'REPO_NOT_FOUND', 'REPO_TOO_LARGE']);
+
+export function RepoForm({
+  onSubmit,
+}: {
+  /** Resolves once shipped; an ApiRefusal is shown under the form. */
+  onSubmit: (value: RepoSubmit) => Promise<void>;
+}) {
   const [url, setUrl] = useState<string>(DEMO_REPO.url);
   const [options, setOptions] = useState<RepoOptions>({ branch: '', root: '' });
   const [error, setError] = useState<string | null>(null);
-  const [comingNext, setComingNext] = useState(false);
+  const [refusal, setRefusal] = useState<ApiRefusal | null>(null);
+  const [busy, setBusy] = useState(false);
   const id = useId();
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
+    setRefusal(null);
     if (!parseRepoUrl(url)) {
-      setComingNext(false);
       setError(message('BAD_REPO_URL'));
       return;
     }
     setError(null);
-    // shortcut: repo deploys land in M6; until then say so plainly instead of pretending.
-    setComingNext(true);
+    setBusy(true);
+    onSubmit({ url: url.trim(), ...options })
+      .catch((err: unknown) => setRefusal(err instanceof ApiRefusal ? err : new ApiRefusal('NETWORK', String(err))))
+      .finally(() => setBusy(false));
   }
+
+  const invalid = !!error || (refusal !== null && URL_REFUSALS.has(refusal.code));
 
   return (
     <form className="repo" onSubmit={submit}>
@@ -40,9 +55,9 @@ export function RepoForm() {
           onChange={(e) => {
             setUrl(e.target.value);
             setError(null);
-            setComingNext(false);
+            setRefusal(null);
           }}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={invalid || undefined}
           inputMode="url"
           autoComplete="off"
           autoCapitalize="none"
@@ -50,8 +65,8 @@ export function RepoForm() {
           required
           aria-describedby={error ? `${id}-error ${id}-help` : `${id}-help`}
         />
-        <button className="ship-button" type="submit">
-          Ship it
+        <button className="ship-button" type="submit" aria-disabled={busy || undefined}>
+          {busy ? 'Shipping' : 'Ship it'}
         </button>
       </div>
       {error && (
@@ -59,14 +74,7 @@ export function RepoForm() {
           {error}
         </p>
       )}
-      {comingNext && (
-        <div className="notice" role="status">
-          <p>
-            Repo deploys come next. Until then, download the repo as a zip and ship it from the
-            Upload zip tab.
-          </p>
-        </div>
-      )}
+      {refusal && <Notice error={refusal} />}
       <p className="repo__help" id={`${id}-help`}>
         No account needed for public repos.{' '}
         <button
@@ -75,6 +83,7 @@ export function RepoForm() {
           onClick={() => {
             setUrl(DEMO_REPO.url);
             setError(null);
+            setRefusal(null);
           }}
         >
           Use the demo repo

@@ -8,6 +8,7 @@ import { loadConfig, type Config } from './config.js';
 import { openDb, getSetting } from './db.js';
 import { devSites } from './devSites.js';
 import { ApiError } from './errors.js';
+import { GitHub } from './github.js';
 import { hashIp, type Person } from './identity.js';
 import { LogBus } from './logbus.js';
 import { boot } from './pipeline/expire.js';
@@ -61,6 +62,7 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
     db,
     logbus: new LogBus(db),
     log: app.log,
+    github: new GitHub(config.githubToken, app.log),
     siteUrl: (label) => `${scheme}://${label}.${config.sitesDomain}${sitePort}`,
     person: (req) => ({ ipHash: hashIp(config.ipHashSecret, req.ip), githubId: null }),
     freeDisk:

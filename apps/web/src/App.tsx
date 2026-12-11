@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { uploadZip } from './api';
+import { deployRepo, uploadZip } from './api';
+import type { RepoSubmit } from './components/RepoForm';
 import type { ZipSubmit } from './components/ZipForm';
 import { Deployment, Missing } from './pages/Deployment';
 import { Landing } from './pages/Landing';
@@ -32,11 +33,18 @@ export function App() {
     if (route.name === 'landing') document.title = 'Ship · Deploy a static site for 24 hours';
   }, [route.name]);
 
-  async function shipZip({ name, file }: ZipSubmit) {
-    const created = await uploadZip(name, file);
+  function shipped(created: { id: string; manageToken: string }) {
     saveToken(created.id, created.manageToken);
     setRetryZipName(undefined);
     transition(() => navigate(`/d/${created.id}`));
+  }
+
+  async function shipRepo({ url, branch, root }: RepoSubmit) {
+    shipped(await deployRepo({ type: 'repo', url, branch: branch.trim() || undefined, root: root.trim() || undefined }));
+  }
+
+  async function shipZip({ name, file }: ZipSubmit) {
+    shipped(await uploadZip(name, file));
   }
 
   return (
@@ -45,7 +53,7 @@ export function App() {
         Skip to content
       </a>
       {route.name === 'landing' ? (
-        <Landing onShipZip={shipZip} retryZipName={retryZipName} key={retryZipName ?? ''} />
+        <Landing onShipRepo={shipRepo} onShipZip={shipZip} retryZipName={retryZipName} key={retryZipName ?? ''} />
       ) : route.name === 'deployment' ? (
         <Deployment
           key={route.id}

@@ -35,6 +35,11 @@ export interface PublicDeployment {
   endedAt: number | null;
 }
 
+/** POST /api/deployments (JSON). GitHub-connected sources (`type: 'github'`) come in M7. */
+export interface CreateDeploymentRequest {
+  source: { type: 'repo'; url: string; branch?: string; root?: string };
+}
+
 export interface CreateDeploymentResponse {
   id: string;
   label: string;

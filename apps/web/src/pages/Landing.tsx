@@ -13,7 +13,7 @@ import {
 import { Countdown } from '../components/Countdown';
 import { Header, SHIP_REPO_URL } from '../components/Header';
 import { ManifestLabel } from '../components/ManifestLabel';
-import { RepoForm } from '../components/RepoForm';
+import { RepoForm, type RepoSubmit } from '../components/RepoForm';
 import {
   panelId,
   SourceTabs,
@@ -94,9 +94,11 @@ function useShippedCount() {
 }
 
 export function Landing({
+  onShipRepo,
   onShipZip,
   retryZipName,
 }: {
+  onShipRepo: (value: RepoSubmit) => Promise<void>;
   onShipZip: (value: ZipSubmit) => Promise<void>;
   /** Set by Try again on a failed zip build: opens the Upload tab with the name filled in. */
   retryZipName?: string;
@@ -154,7 +156,7 @@ export function Landing({
                 aria-labelledby={tabId('repo')}
                 hidden={source !== 'repo'}
               >
-                <RepoForm />
+                <RepoForm onSubmit={onShipRepo} />
               </div>
               <div
                 id={panelId('zip')}

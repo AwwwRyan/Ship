@@ -1,5 +1,11 @@
 // Calls to the Ship API. Refusals come back as ApiRefusal with the SPEC copy from the server.
-import { message, type CreateDeploymentResponse, type ErrorBody, type PublicDeployment } from '@ship/shared';
+import {
+  message,
+  type CreateDeploymentRequest,
+  type CreateDeploymentResponse,
+  type ErrorBody,
+  type PublicDeployment,
+} from '@ship/shared';
 
 export class ApiRefusal extends Error {
   constructor(
@@ -33,6 +39,13 @@ export function uploadZip(name: string, file: File) {
   form.append('file', file);
   return call<CreateDeploymentResponse>('/api/deployments/upload', { method: 'POST', body: form });
 }
+
+export const deployRepo = (source: CreateDeploymentRequest['source']) =>
+  call<CreateDeploymentResponse>('/api/deployments', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ source } satisfies CreateDeploymentRequest),
+  });
 
 export const getDeployment = (id: string) => call<PublicDeployment>(`/api/deployments/${id}`);
 

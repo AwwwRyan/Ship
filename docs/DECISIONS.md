@@ -239,3 +239,7 @@ Decisions made in the design doc where the earlier docs were silent:
 | Tar extraction runs node-tar v8 with `strict: true`; any tar warning (`TAR_*`) is UNSAFE_ARCHIVE | A warning means tar skipped or changed an entry (`..`, absolute path); a partly extracted repo shouldn't build |
 | The root folder is applied with `strip` (1 + its depth), so its contents land straight in `src/`; a missing root, or a file in its place, is ROOT_NOT_FOUND | Detection and the build then run on `src/` exactly as for zips |
 | Root folder input is trimmed, `..` refused before `posix.normalize`, then shown as `/site`; at most 200 characters, no `\` or control characters | `normalize('/../x')` silently becomes `/x`; refusing is clearer than guessing |
+| `source_ref` is `owner/repo@branch:/root`; the demo repo stores an empty branch (fetched as the default branch, shown as "default"), other repos store the default branch from the lookup | The demo skips lookups (D4), so its default branch isn't known; the others' is, for free |
+| `POST /api/deployments` refuses `{ type: 'github' }` as BAD_REPO_URL until M7 | Connect GitHub isn't built; no half path |
+| The URL is read up to 500 characters; a branch or folder echoed in a refusal is cut to 100 | Bounds what a request can make the API parse and send back |
+| Repo refusals show under the form as a `Notice`; BAD_REPO_URL, REPO_NOT_FOUND and REPO_TOO_LARGE also mark the URL input invalid | Same pattern as the zip form; branch and folder errors name the field in their copy |
