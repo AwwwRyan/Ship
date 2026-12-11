@@ -47,7 +47,11 @@ test('the demo repo ships from the landing page and is live in under 2 minutes',
   await site.evaluate(() => document.fonts.ready);
   for (const width of [1280, 390]) {
     await site.setViewportSize({ width, height: width > 700 ? 900 : 844 });
-    await site.screenshot({ path: join(SHOTS, `demo-site-${width}.png`), fullPage: true });
+    // A viewport as tall as the page, so the fixed badge sits in the footer's reserved space,
+    // not where a stitched full-page capture would paint it.
+    const height = await site.evaluate(() => document.documentElement.scrollHeight);
+    await site.setViewportSize({ width, height });
+    await site.screenshot({ path: join(SHOTS, `demo-site-${width}.png`) });
   }
   expect(errors).toEqual([]);
   await site.close();

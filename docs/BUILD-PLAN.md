@@ -82,16 +82,18 @@ the log → LIVE → opens the site; screenshots at 1280/390/360 pass the audits
 
 ## M6: Repo URL source and demo repo
 
-- [ ] Parse repo URLs (SPEC 3.1), branch and root folder options.
-- [ ] Fetch tarballs with `GITHUB_TOKEN`, same extraction rules.
-- [ ] Create the demo repo content (a small Vite + React page that shows it
-      was shipped by Ship) in `fixtures/ship-demo/`; Aryan will push it to
-      `github.com/AwwwRyan/ship-demo`.
+- [x] Parse repo URLs (SPEC 3.1), branch and root folder options.
+- [x] Fetch tarballs with `GITHUB_TOKEN`, same extraction rules.
+- [x] Create the demo repo content (a small Vite + React page that shows it
+      was shipped by Ship) in `fixtures/ship-demo/`, pushed (at Aryan's request) to
+      `github.com/AwwwRyan/ship-demo` as its first commit on `main`.
       The demo site must not use localStorage or cookies, so it works
       under the sandbox.
 
 **Done when:** deploying `github.com/AwwwRyan/ship-demo` from the landing
 page, with no extra input, ends LIVE in under 2 minutes locally.
+✓ 2026-12-11: LIVE in 9–10 s (`apps/web/e2e/demo.spec.ts`); screenshots in
+`docs/screenshots/m6/`.
 
 ## M7: Connect GitHub
 
@@ -107,6 +109,8 @@ across account and IP as specified.
 - [ ] Expiry job, purge job, departed page (static) and its Caddy note.
 - [ ] Redeploy in place keeping the original expiry; failed redeploy keeps
       the old version.
+- [ ] Failed repo builds get a Try again button (same behaviour as the zip
+      form, re-submitting the same repo, branch and root folder).
 - [ ] "My deployments" tickets view.
 - [ ] Public counter, `GET /api/status` wiring, paused state.
 - [ ] Admin endpoints.
