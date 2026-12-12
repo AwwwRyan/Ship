@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc -b && npm run build -w apps/web",
-    "typecheck": "tsc -b && tsc --noEmit -p apps/web",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc --noEmit -p apps/web",
     "test": "tsc -b && vitest run --project shared --project api --project web",
     "test:sandbox": "tsc -b && vitest run --project sandbox",
     "test:e2e": "playwright test --project e2e",

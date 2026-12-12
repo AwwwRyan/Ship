@@ -296,3 +296,9 @@ Decisions made in the design doc where the earlier docs were silent:
 | The header asks `/api/me` once per page load until the answer is yes, then keeps that yes for the session | It mounted on every navigation; a quick run of pages hit the 60-a-minute API limit with `/api/me` alone |
 | `/d/:id` retries its first read every 3 s on any error but NOT_FOUND, instead of opening the stream | After a 429 it used to open the stream, which can't report "not found", so an unknown id showed Loading forever |
 | Playwright's web server waits for `/api/status` through Vite's proxy; the last e2e test clears `build_attempts` before its repo check | The first test could start before the API listened; the M8 tests use the day's 10 builds, and that test checks the form, not the limit |
+
+## Milestone 9 (2026-12-12)
+
+| Decision | Why |
+|---|---|
+| `apps/api` and `packages/shared` tsconfigs exclude `*.test.ts` and `src/test/`; a root `tsconfig.test.json` (no emit) typechecks them, run by `npm run typecheck`. M10 builds from a clean checkout | `dist` is what gets deployed and carried every compiled test and test helper. `tsc -b` never deletes old outputs, so a reused `dist` would keep them. Fixtures live at the repo root and INFRA 9 copies only build outputs |

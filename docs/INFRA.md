@@ -316,7 +316,8 @@ queue first:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://ship.aryansrivastava.dev/api/admin/pause
-# pull + build (exact commands filled in at M10), copy:
+# pull + build from a clean checkout (old dist folders keep stale files;
+# exact commands filled in at M10), copy:
 #   apps/web/dist        → /srv/ship/app/web
 #   apps/departed        → /srv/ship/app/departed
 #   apps/api build       → /srv/ship/api
