@@ -111,17 +111,24 @@ account-or-IP cases in `limits.test.ts`; full e2e passed. Screenshots in
 
 ## M8: Lifecycle, extras
 
-- [ ] Expiry job, purge job, departed page (static) and its Caddy note.
-- [ ] Redeploy in place keeping the original expiry; failed redeploy keeps
+- [x] Expiry job, purge job, departed page (static) and its Caddy note.
+- [x] Redeploy in place keeping the original expiry; failed redeploy keeps
       the old version.
-- [ ] Failed repo builds get a Try again button (same behaviour as the zip
+- [x] Failed repo builds get a Try again button (same behaviour as the zip
       form, re-submitting the same repo, branch and root folder).
-- [ ] "My deployments" tickets view.
-- [ ] Public counter, `GET /api/status` wiring, paused state.
-- [ ] Admin endpoints.
+- [x] "My deployments" tickets view.
+- [x] Public counter, `GET /api/status` wiring, paused state.
+- [x] Admin endpoints.
 
 **Done when:** a site with expiry forced to 1 minute departs and its
 subdomain shows the departed page; redeploy keeps the subdomain and expiry.
+✓ 2026-12-12: on the dev stack (default 5-minute job) a site with its expiry
+set 1 minute ahead departed at the next run: subdomain 404 with the departed
+page (fonts 200), site folder deleted, `/d/:id` DEPARTED with its log. e2e
+(`deploy.spec.ts`) repeats it with a 5 s job and retakes the M5 departed
+shots from it; `demo.spec.ts` checks Redeploy keeps the label and `expiresAt`
+and repo Try again. Unit tests for expiry, redeploy and admin; full e2e
+passed. Screenshots in `docs/screenshots/m8/`.
 
 ## M9: Hardening
 
