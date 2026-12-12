@@ -2,6 +2,7 @@
 import {
   BUILD_ATTEMPT_WINDOW_MS,
   BUILD_ATTEMPTS_PER_PERSON,
+  DEMO_EXTRA_SLOTS,
   DISK_MIN_FREE_BYTES,
   GLOBAL_LIVE_CAP,
   LIVE_SITES_PER_PERSON,
@@ -28,9 +29,14 @@ export function formatWait(ms: number): string {
 
 /**
  * Throws the first refusal, in the design doc's order. Synchronous reads only.
- * A redeploy (`newSlot: false`) already holds its slot: the global cap and live limit don't apply.
+ * A redeploy already holds its slot: the global cap and live limit don't apply. The demo may use
+ * DEMO_EXTRA_SLOTS past the global cap and skips the waiting-queue cap, so a full Ship still
+ * shows a recruiter the demo; its per-person limits stay.
  */
-export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: number, newSlot = true) {
+export type Admission = 'new' | 'demo' | 'redeploy';
+
+export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: number, kind: Admission = 'new') {
+  const newSlot = kind !== 'redeploy';
   const one = <T>(sql: string, params: object = {}) =>
     db.prepare(sql).get({ ...person, ...params }) as T;
 
@@ -38,7 +44,7 @@ export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: 
   if (freeDiskBytes < DISK_MIN_FREE_BYTES) throw new ApiError('QUEUE_FULL');
 
   const total = one<{ n: number }>(`SELECT count(*) n FROM deployments WHERE ${HOLDS_SLOT}`);
-  if (newSlot && total.n >= GLOBAL_LIVE_CAP) {
+  if (newSlot && total.n >= GLOBAL_LIVE_CAP + (kind === 'demo' ? DEMO_EXTRA_SLOTS : 0)) {
     const next = one<{ at: number | null }>(
       `SELECT min(expires_at) at FROM deployments WHERE ${HOLDS_SLOT} AND live_at IS NOT NULL`,
     );
@@ -67,7 +73,7 @@ export function checkLimits(db: Db, person: Person, now: number, freeDiskBytes: 
   if (running) throw new ApiError('BUILD_IN_FLIGHT', {}, { id: running.id });
 
   const waiting = one<{ n: number }>(`SELECT count(*) n FROM deployments WHERE status = 'queued'`);
-  if (waiting.n >= QUEUE_WAITING_MAX) throw new ApiError('QUEUE_FULL');
+  if (kind !== 'demo' && waiting.n >= QUEUE_WAITING_MAX) throw new ApiError('QUEUE_FULL');
 }
 
 export interface NewDeployment {
@@ -88,9 +94,10 @@ export function admit(
   row: NewDeployment,
   now: number,
   freeDiskBytes: number,
+  kind: Exclude<Admission, 'redeploy'> = 'new',
 ) {
   db.transaction(() => {
-    checkLimits(db, person, now, freeDiskBytes);
+    checkLimits(db, person, now, freeDiskBytes, kind);
     db.prepare(
       `INSERT INTO deployments (id, label, source_type, source_ref, status, owner_ip_hash,
          owner_github_id, manage_token_hash, created_at)

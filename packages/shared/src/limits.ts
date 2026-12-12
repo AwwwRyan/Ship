@@ -10,6 +10,8 @@ export const BUILD_ATTEMPTS_PER_PERSON = 10;
 export const BUILD_ATTEMPT_WINDOW_MS = 24 * HOUR;
 export const BUILDS_IN_FLIGHT_PER_PERSON = 1;
 export const GLOBAL_LIVE_CAP = 25; // 40 after the M10 measurements
+// Demo deploys may go this far past the cap, and skip the waiting-queue cap (M9, Q8/D13).
+export const DEMO_EXTRA_SLOTS = 10;
 export const QUEUE_RUNNING = 1;
 export const QUEUE_WAITING_MAX = 5;
 export const QUEUE_WAIT_PER_POSITION_MS = 2 * MINUTE;

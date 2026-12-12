@@ -507,10 +507,8 @@ describe('repo URL deploys (M6)', () => {
     const res = await deploy({ url: 'github.com/AwwwRyan/ship-demo' });
     const d = await settle(res.json<CreateDeploymentResponse>().id);
     expect(d).toMatchObject({ status: 'live', origin: 'AwwwRyan/ship-demo', branch: null, root: '/' });
-    expect(calls).toEqual([
-      'https://api.github.com/repos/AwwwRyan/ship-demo/tarball',
-      'https://codeload.github.com/AwwwRyan/ship-demo/legacy.tar.gz',
-    ]);
+    // Straight to codeload: no API call, so a drained token quota can't stop the demo.
+    expect(calls).toEqual(['https://codeload.github.com/AwwwRyan/ship-demo/tar.gz/HEAD']);
   });
 
   it('fails a missing root folder at fetch, using no live slot', async () => {

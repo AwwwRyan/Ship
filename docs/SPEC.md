@@ -114,8 +114,8 @@ install (see section 12).
 | Live sites per person | **3** | Failed builds don't count. A 4th is blocked: "You have 3 sites live. Scuttle one or wait for one to depart." with links to their live sites. |
 | Build attempts per person | **10 per rolling 24 h** | Includes failed builds. Refusals before queueing don't count. Abuse guard only. |
 | Builds in flight per person | **1** | One queued-or-running build at a time: "You already have a build running. Wait for it to finish." |
-| Live sites in total | **25** (40 after the M10 measurements) | Queued and building first deploys hold a slot. At the cap: "Ship is full right now. A spot opens when a site departs." with the time until the next expiry. |
-| Build queue | 1 building, **5 waiting** | Full queue: "Ship is busy. Try again in a few minutes." Demo repo builds go to the front. On the server, a build waits while free memory is low (label shows "Waiting for memory"), for at most 3 minutes; then it fails with the low-memory message (section 12). |
+| Live sites in total | **25** (40 after the M10 measurements) | Queued and building first deploys hold a slot. At the cap: "Ship is full right now. A spot opens when a site departs." with the time until the next expiry. Demo repo deploys may use **10 more** slots past the cap. |
+| Build queue | 1 building, **5 waiting** | Full queue: "Ship is busy. Try again in a few minutes." Demo repo builds go to the front and are never refused for a full queue (their per-person limits still apply). On the server, a build waits while free memory is low (label shows "Waiting for memory"), for at most 3 minutes; then it fails with the low-memory message (section 12). |
 | Build timeout | **5 min total** | Covers fetch, install and build. On timeout the container is killed. |
 | Build container | 512 MB RAM (1.5 GB with swap), 1 CPU, 256 processes | See ARCHITECTURE.md for every flag. |
 | Zip upload | 10 MB compressed, 50 MB uncompressed | |

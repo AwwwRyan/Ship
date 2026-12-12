@@ -23,6 +23,15 @@ describe('GET /api/status', () => {
       totalShipped: 0,
     });
   });
+
+  it('rate-limits one IPv6 /64 as one client', async () => {
+    const hit = (host: number) =>
+      server.app.inject({ method: 'GET', url: '/api/status', remoteAddress: `2001:db8:1:2::${host.toString(16)}` });
+    for (let i = 1; i <= 60; i++) expect((await hit(i)).statusCode).toBe(200);
+    expect((await hit(61)).statusCode).toBe(429);
+    const other = await server.app.inject({ method: 'GET', url: '/api/status', remoteAddress: '2001:db8:1:3::1' });
+    expect(other.statusCode).toBe(200);
+  });
 });
 
 describe('loadConfig', () => {

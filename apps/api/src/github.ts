@@ -1,6 +1,6 @@
 // GitHub REST calls for repo sources (design doc sections 1, 4 and 13; D4; R7).
 import type { FastifyBaseLogger } from 'fastify';
-import type { GitHubReposResponse } from '@ship/shared';
+import { DEMO_REPO, type GitHubReposResponse } from '@ship/shared';
 import { ApiError } from './errors.js';
 
 const API = 'https://api.github.com';
@@ -135,10 +135,20 @@ export class GitHub {
   }
 
   /**
-   * The tarball body. The API answers with a redirect, followed by hand: only to
-   * codeload.github.com over https, without the token, and no further redirects.
+   * The tarball body, always fetched from codeload.github.com over https without the token and
+   * with no redirects. For other repos the API names the URL (a redirect, followed by hand).
    */
   async tarball(owner: string, repo: string, branch: string | null, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const demo =
+      !branch && owner.toLowerCase() === DEMO_REPO.owner.toLowerCase() && repo.toLowerCase() === DEMO_REPO.repo.toLowerCase();
+    // The demo goes straight to codeload, off the API quota: anyone can spend the token (D4).
+    const target = demo ? new URL(`https://${CODELOAD}/${DEMO_REPO.owner}/${DEMO_REPO.repo}/tar.gz/HEAD`) : await this.tarballUrl(owner, repo, branch, signal);
+    const body = await fetch(target, { redirect: 'error', signal, headers: { 'user-agent': 'ship' } });
+    if (!body.ok || !body.body) throw new ApiError('BUILD_FAILED', { step: 'fetch' });
+    return body.body;
+  }
+
+  private async tarballUrl(owner: string, repo: string, branch: string | null, signal: AbortSignal): Promise<URL> {
     const path = `/repos/${owner}/${repo}/tarball${branch ? `/${encodeBranch(branch)}` : ''}`;
     const res = await this.request(path, { redirect: 'manual', signal });
     if (res.status === 404) throw new ApiError(branch ? 'BRANCH_NOT_FOUND' : 'REPO_NOT_FOUND', branch ? { branch } : {});
@@ -148,8 +158,6 @@ export class GitHub {
       this.log.warn({ status: res.status, host: target?.hostname }, 'unexpected tarball response');
       throw new ApiError('BUILD_FAILED', { step: 'fetch' });
     }
-    const body = await fetch(target, { redirect: 'error', signal, headers: { 'user-agent': 'ship' } });
-    if (!body.ok || !body.body) throw new ApiError('BUILD_FAILED', { step: 'fetch' });
-    return body.body;
+    return target;
   }
 }

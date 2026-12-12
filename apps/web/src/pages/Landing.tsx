@@ -3,6 +3,7 @@ import {
   BUILD_ATTEMPTS_PER_PERSON,
   BUILD_PIDS_LIMIT,
   BUILD_TIMEOUT_MS,
+  DEMO_EXTRA_SLOTS,
   GLOBAL_LIVE_CAP,
   LIVE_SITES_PER_PERSON,
   OUTPUT_MAX_FILES,
@@ -96,12 +97,18 @@ function useStatus() {
   return status;
 }
 
-/** Said before anyone presses Ship it: paused, full or busy, in the refusal's own words. */
-function stateNotice(status: StatusResponse | null): ApiRefusal | null {
+/**
+ * Said before anyone presses Ship it: paused, full or busy, in the refusal's own words. The repo
+ * tab holds the demo, which gets extra slots and skips the queue cap, so it's judged by those;
+ * another URL there hears the refusal on submit.
+ */
+function stateNotice(status: StatusResponse | null, source: Source): ApiRefusal | null {
   if (!status) return null;
+  const demo = source === 'repo';
   if (status.paused) return new ApiRefusal('PAUSED', message('PAUSED'));
-  if (status.liveCount >= status.liveCap) return new ApiRefusal('GLOBAL_CAP', message('GLOBAL_CAP'));
-  if (status.queueLength >= QUEUE_WAITING_MAX) return new ApiRefusal('QUEUE_FULL', message('QUEUE_FULL'));
+  if (status.liveCount >= status.liveCap + (demo ? DEMO_EXTRA_SLOTS : 0))
+    return new ApiRefusal('GLOBAL_CAP', message('GLOBAL_CAP'));
+  if (!demo && status.queueLength >= QUEUE_WAITING_MAX) return new ApiRefusal('QUEUE_FULL', message('QUEUE_FULL'));
   return null;
 }
 
@@ -127,7 +134,7 @@ export function Landing({
   }, [githubReturn]);
   const status = useStatus();
   const shipped = status?.totalShipped ?? null;
-  const notice = stateNotice(status);
+  const notice = stateNotice(status, source);
   // +999 so the first second reads 23:59:59, not 23:59:58.
   const [exampleExpires] = useState(() => Date.now() + EXAMPLE_MS + 999);
 

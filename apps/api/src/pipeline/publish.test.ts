@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ErrorCode } from '@ship/shared';
-import { badgeTag, injectBadge, publish, validateOutput } from './publish.js';
+import { badgeTag, injectBadge, OUTPUT_MAX_ENTRIES, publish, validateOutput } from './publish.js';
 
 const root = mkdtempSync(join(tmpdir(), 'ship-publish-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -66,6 +66,12 @@ describe('validateOutput', () => {
     expect(await codeOf(validateOutput(tree({ 'index.html': 'x', ...many(199) }), 'built', noLog))).toBe('ok');
   });
 
+  it('refuses endless empty folders, counting every entry', async () => {
+    const dir = tree({ 'index.html': 'x' });
+    for (let i = 0; i < OUTPUT_MAX_ENTRIES; i++) mkdirSync(join(dir, `d${i}`));
+    expect(await codeOf(validateOutput(dir, 'built', noLog))).toBe('OUTPUT_TOO_MANY');
+  });
+
   it('refuses more than 20 MB', async () => {
     const dir = tree({ 'index.html': 'x', 'a.mp4': Buffer.alloc(10 * 1024 * 1024), 'b.mp4': Buffer.alloc(10 * 1024 * 1024) });
     expect(await codeOf(validateOutput(dir, 'built', noLog))).toBe('OUTPUT_TOO_LARGE');
@@ -111,6 +117,10 @@ describe('injectBadge', () => {
 
   it('matches uppercase </BODY>', () => {
     expect(injectBadge('<BODY>a</BODY>', tag)).toBe(`<BODY>a${tag}</BODY>`);
+  });
+
+  it('keeps its place after text whose lowercase is longer (İ)', () => {
+    expect(injectBadge('<body>İİİ</body>', tag)).toBe(`<body>İİİ${tag}</body>`);
   });
 
   it('appends when there is no </body>', () => {

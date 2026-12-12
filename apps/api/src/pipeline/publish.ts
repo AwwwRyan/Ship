@@ -1,5 +1,5 @@
 // Validate output, inject the badge, publish atomically (design doc section 4, steps 5-7).
-import { chmod, copyFile, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, opendir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import {
   ALLOWED_OUTPUT_EXTENSIONS,
@@ -7,6 +7,9 @@ import {
   OUTPUT_MAX_FILES,
 } from '@ship/shared';
 import { ApiError } from '../errors.js';
+
+/** Every entry the walk visits; files alone stop at OUTPUT_MAX_FILES. */
+export const OUTPUT_MAX_ENTRIES = OUTPUT_MAX_FILES * 5;
 
 export interface OutputFile {
   /** Relative path with `/` separators */
@@ -26,9 +29,13 @@ export async function validateOutput(
   const files: OutputFile[] = [];
   const skipped: string[] = [];
   let bytes = 0;
+  let entries = 0;
 
   async function walk(rel: string) {
-    for (const entry of await readdir(join(dir, rel), { withFileTypes: true })) {
+    // opendir streams: a build that writes 200k files is refused after the cap, not read into memory.
+    for await (const entry of await opendir(join(dir, rel))) {
+      // Folders and skipped files count too, so empty folders can't make the walk endless.
+      if (++entries > OUTPUT_MAX_ENTRIES) throw new ApiError('OUTPUT_TOO_MANY');
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       const ext = extname(entry.name).toLowerCase();
       if (kind === 'static' && entry.name.startsWith('.')) {
@@ -66,8 +73,9 @@ export async function validateOutput(
 
 /** Inserts `tag` before the last `</body>` (any case), or appends it. */
 export function injectBadge(html: string, tag: string): string {
-  const at = html.toLowerCase().lastIndexOf('</body>');
-  return at === -1 ? html + tag : html.slice(0, at) + tag + html.slice(at);
+  // Matched on the original string: toLowerCase() can change its length ("İ"), shifting the index.
+  const at = [...html.matchAll(/<\/body>/gi)].at(-1)?.index;
+  return at === undefined ? html + tag : html.slice(0, at) + tag + html.slice(at);
 }
 
 export function badgeTag(appOrigin: string, id: string, expiresAt: number): string {

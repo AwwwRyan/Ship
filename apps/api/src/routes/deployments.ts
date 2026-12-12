@@ -150,10 +150,11 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
     { config: { rateLimit: { max: 10, timeWindow: 60_000 } } },
     async (req, reply): Promise<CreateDeploymentResponse> => {
       const person = ship.person(req);
-      checkLimits(db, person, Date.now(), ship.freeDisk());
-
       const { type, source } = readRepoSource(req.body, readSession(config, req)?.login ?? null);
       const demo = isDemo(source);
+      const kind = demo ? 'demo' : 'new';
+      checkLimits(db, person, Date.now(), ship.freeDisk(), kind);
+
       // D4: the demo repo skips the lookups, so it works even when the token or quota doesn't.
       if (!demo) {
         const info = await ship.github.getRepo(source.owner, source.repo);
@@ -173,6 +174,7 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
           { id, label, sourceType: type, sourceRef: formatSourceRef(source), manageTokenHash: sha256(manageToken).toString('hex') },
           Date.now(),
           ship.freeDisk(),
+          kind,
         );
         ship.queue.push(id, demo);
         reply.code(201);
@@ -269,11 +271,11 @@ export async function deploymentRoutes(app: FastifyInstance, { ship }: { ship: S
       // Already redeploying (maybe from another network, which the person check below wouldn't see).
       if (row.status !== 'live') throw new ApiError('BUILD_IN_FLIGHT', {}, { id: row.id });
       const person = ship.person(req);
-      checkLimits(db, person, Date.now(), ship.freeDisk(), false);
+      checkLimits(db, person, Date.now(), ship.freeDisk(), 'redeploy');
 
       db.transaction(() => {
         const now = Date.now();
-        checkLimits(db, person, now, ship.freeDisk(), false);
+        checkLimits(db, person, now, ship.freeDisk(), 'redeploy');
         const queued = db
           .prepare(
             `UPDATE deployments SET status = 'queued', error_code = NULL, error_message = NULL

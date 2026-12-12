@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   BUILD_ATTEMPT_WINDOW_MS,
+  DEMO_EXTRA_SLOTS,
   DISK_MIN_FREE_BYTES,
   GLOBAL_LIVE_CAP,
   type ErrorCode,
 } from '@ship/shared';
 import { openDb, type Db } from './db.js';
 import type { Person } from './identity.js';
-import { admit, checkLimits, formatWait } from './limits.js';
+import { admit, checkLimits, formatWait, type Admission } from './limits.js';
 
 const NOW = 1_800_000_000_000;
 const DISK = DISK_MIN_FREE_BYTES * 10;
@@ -47,9 +48,9 @@ function attempt(person: Person, at: number) {
   ).run({ ...person, at });
 }
 
-function refusal(person = me, disk = DISK): { code: ErrorCode; details?: unknown } | null {
+function refusal(person = me, disk = DISK, kind: Admission = 'new'): { code: ErrorCode; details?: unknown } | null {
   try {
-    checkLimits(db, person, NOW, disk);
+    checkLimits(db, person, NOW, disk, kind);
     return null;
   } catch (err) {
     const e = err as { code: ErrorCode; details?: unknown };
@@ -163,6 +164,20 @@ describe('checkLimits', () => {
     for (let i = 0; i < 5; i++) add({ ipHash: `q${i}`, githubId: null }, { status: 'queued', live_at: null });
     expect(refusal()?.code).toBe('QUEUE_FULL');
     expect(refusal(other)?.code).toBe('QUEUE_FULL');
+  });
+
+  it('lets the demo past a full queue and 10 slots past the global cap, not past its own limits', () => {
+    for (let i = 0; i < 5; i++) add({ ipHash: `q${i}`, githubId: null }, { status: 'queued', live_at: null });
+    for (let i = 5; i < GLOBAL_LIVE_CAP; i++) add({ ipHash: `p${i}`, githubId: null });
+    expect(refusal(me, DISK, 'demo')).toBeNull();
+    for (let i = 0; i < DEMO_EXTRA_SLOTS - 1; i++) add({ ipHash: `d${i}`, githubId: null });
+    expect(refusal(me, DISK, 'demo')).toBeNull();
+    add({ ipHash: 'last', githubId: null });
+    expect(refusal(me, DISK, 'demo')?.code).toBe('GLOBAL_CAP');
+    db.prepare('DELETE FROM deployments').run();
+    const id = add(me, { status: 'queued', live_at: null });
+    expect(refusal(me, DISK, 'demo')).toEqual({ code: 'BUILD_IN_FLIGHT', details: { id } });
+    expect(refusal(me, DISK_MIN_FREE_BYTES - 1, 'demo')?.code).toBe('QUEUE_FULL');
   });
 });
 

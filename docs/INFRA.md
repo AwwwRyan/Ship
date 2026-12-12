@@ -296,10 +296,14 @@ UMask=0027
 MemoryMax=200M
 OOMScoreAdjust=200
 NoNewPrivileges=true
+LimitNOFILE=8192
 
 [Install]
 WantedBy=multi-user.target
 ```
+`LimitNOFILE=8192` leaves file descriptors for SQLite, docker and new
+connections even with many slow clients open (the API also drops any request
+whose body takes over 2 minutes).
 `OOMScoreAdjust=200` means that under memory pressure the kernel kills the
 Ship API before the portfolio or Caddy.
 

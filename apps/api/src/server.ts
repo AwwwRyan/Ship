@@ -9,7 +9,7 @@ import { openDb, getSetting } from './db.js';
 import { devSites } from './devSites.js';
 import { ApiError } from './errors.js';
 import { GitHub } from './github.js';
-import { hashIp, type Person } from './identity.js';
+import { hashIp, normalizeIp, type Person } from './identity.js';
 import { LogBus } from './logbus.js';
 import { boot, runExpiry } from './pipeline/expire.js';
 import { runDeployment, type RunContext } from './pipeline/run.js';
@@ -51,6 +51,9 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
       },
     },
     trustProxy: config.production ? '127.0.0.1' : false,
+    // A request body (a 10 MB zip on a slow phone included) must arrive within 2 minutes; a
+    // trickled upload otherwise holds a socket, a file and a build folder forever. SSE is a response.
+    requestTimeout: 120_000,
   });
 
   for (const dir of [config.sitesDir, config.buildsDir]) mkdirSync(dir, { recursive: true });
@@ -70,8 +73,12 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
     freeDisk:
       opts.freeDisk ??
       (() => {
-        const s = statfsSync(config.buildsDir);
-        return s.bavail * s.bsize;
+        // Sites (root disk in production) and builds (the loop image) can be different disks (R14).
+        const free = (dir: string) => {
+          const s = statfsSync(dir);
+          return s.bavail * s.bsize;
+        };
+        return Math.min(free(config.sitesDir), free(config.buildsDir));
       }),
     queue: undefined as unknown as Queue, // set just below; the queue's run needs `ship`
   };
@@ -110,6 +117,8 @@ export function buildServer(config: Config, opts: ServerOptions = {}) {
   app.register(rateLimit, {
     max: 60,
     timeWindow: 60_000,
+    // The same /64 grouping as the limits (D9): one IPv6 subnet can't rotate past it.
+    keyGenerator: (req) => normalizeIp(req.ip),
     errorResponseBuilder: () => new ApiError('RATE_LIMITED'),
   });
   // Oversize uploads are read to the end and then refused on `file.truncated` (ZIP_TOO_LARGE).

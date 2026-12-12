@@ -4,6 +4,7 @@ import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import type { LineEvent, Status, StatusEvent } from '@ship/shared';
 import type { Ship } from '../server.js';
+import { normalizeIp } from '../identity.js';
 import { findRow, toPublic, type DeploymentRow } from './deployments.js';
 
 export const STREAMS_PER_IP = 20; // D14
@@ -34,7 +35,7 @@ export async function eventRoutes(app: FastifyInstance, { ship }: { ship: Ship }
 
   app.get<{ Params: { id: string } }>('/api/deployments/:id/events', async (req, reply) => {
     const { id } = findRow(ship, req.params.id); // 404 before the stream opens
-    const ip = req.ip;
+    const ip = normalizeIp(req.ip); // per /64, like the limits (D9)
     if (total >= STREAMS_TOTAL || (perIp.get(ip) ?? 0) >= STREAMS_PER_IP) return reply.code(503).send();
     perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     total += 1;

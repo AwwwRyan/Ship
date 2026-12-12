@@ -98,6 +98,14 @@ describe('GitHub tarball', () => {
     expect(calls[1]!.init.redirect).toBe('error');
   });
 
+  it('fetches the demo straight from codeload, never touching the API quota', async () => {
+    respond = () => new Response('demo');
+    const body = await new GitHub('tok', log).tarball('awwwryan', 'Ship-Demo', null, signal);
+    expect(await new Response(body).text()).toBe('demo');
+    expect(calls.map((c) => c.url)).toEqual(['https://codeload.github.com/AwwwRyan/ship-demo/tar.gz/HEAD']);
+    expect(calls[0]!.init.headers).not.toHaveProperty('authorization');
+  });
+
   it('asks for the default branch when none is given', async () => {
     respond = (url) => (url.includes('api.github.com') ? redirect('https://codeload.github.com/x') : new Response('t'));
     await new GitHub('tok', log).tarball('a', 'b', null, signal);
