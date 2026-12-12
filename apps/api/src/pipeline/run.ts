@@ -119,7 +119,7 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
       log(`Fetching ${owner}/${repo}@${branch ?? 'default branch'}${root === '/' ? '' : `, folder ${root}`}`);
       unpacked = await extractTarball(await ctx.github.tarball(owner, repo, branch, deadline.signal), src, root);
     }
-    log(`Unpacked ${unpacked.files} files (${kb(unpacked.bytes)})`);
+    log(`Unpacked ${unpacked.files} ${unpacked.files === 1 ? 'file' : 'files'} (${kb(unpacked.bytes)})`);
     if (unpacked.removed.length)
       log(`Removed ${unpacked.removed.join(', ')}: Ship installs from the npm registry only`);
 

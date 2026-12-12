@@ -82,7 +82,6 @@
   gap: var(--s-3);
   padding: 2px var(--s-4);
   line-height: 1.6;
-  border-left: 2px solid transparent;
 }
 
 .log__time {
@@ -113,11 +112,7 @@
   color: var(--signal);
 }
 
-/* The failing step: a signal rule down its lines, its name in signal. */
-.log__line[data-failed] {
-  border-left-color: var(--signal);
-}
-
+/* The failing step: its name in signal, like its message (no side rule). */
 .log__line[data-failed] .log__step {
   color: var(--signal);
 }
