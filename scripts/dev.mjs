@@ -43,6 +43,16 @@ process.on('uncaughtException', (err) => {
   console.error(err);
   stopAll(1);
 });
+// Whatever started this (npm, a terminal) can die without a signal reaching here, as when a tool
+// stops `npm run dev` by killing npm: go with it, as the children go with this one.
+const parent = process.ppid;
+setInterval(() => {
+  try {
+    process.kill(parent, 0);
+  } catch (err) {
+    if (err.code === 'ESRCH') stopAll(0);
+  }
+}, 1000).unref();
 // Any other way out (process.exit from anywhere): still take the children down.
 process.on('exit', () => {
   if (!stopping) for (const child of children) child.kill();

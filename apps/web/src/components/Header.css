@@ -53,6 +53,7 @@
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   text-decoration: none;
+  white-space: nowrap;
   padding-block: var(--s-2);
   border-bottom: 2px solid transparent;
   transition: border-color var(--t-color) ease;
@@ -86,5 +87,8 @@
   .header__nav a {
     font-size: var(--text-caps);
     padding-block: 14px; /* 44px touch target */
+  }
+  .header__nav .header__wide {
+    display: none;
   }
 }

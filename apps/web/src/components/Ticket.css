@@ -21,6 +21,7 @@
 .ticket__body {
   padding: var(--s-4) var(--s-4) var(--s-3);
   display: grid;
+  align-content: start; /* a ticket stretched to its row keeps name and meta together */
   gap: var(--s-1);
   min-width: 0;
 }

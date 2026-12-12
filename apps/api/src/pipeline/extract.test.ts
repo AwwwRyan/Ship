@@ -67,7 +67,8 @@ describe('extraction fixtures that must be refused', () => {
       const dest = join(root, `direct${n++}`);
       expect(await codeOf(extractZip(zipFile(entries), dest, ''))).not.toBe('ok');
       expect(existsSync(join(root, 'evil.html'))).toBe(false);
-    });
+      // 501 files take about 1 s alone and over 5 s with every test file running at once.
+    }, 20_000);
   }
 
   it('not a zip → ZIP_INVALID', async () => {

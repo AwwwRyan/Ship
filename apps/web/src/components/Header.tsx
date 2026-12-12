@@ -68,7 +68,10 @@ export function Header({ compact = false, current }: { compact?: boolean; curren
             <>
               <a href="#how-it-works">How it works</a>
               <a href="#limits">Limits</a>
-              <a href={SHIP_REPO_URL}>GitHub</a>
+              {/* Phones: the footer's "Source on GitHub" stands in, so the rest fit on one row. */}
+              <a className="header__wide" href={SHIP_REPO_URL}>
+                GitHub
+              </a>
               {mine}
             </>
           )}

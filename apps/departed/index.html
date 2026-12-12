@@ -130,7 +130,9 @@
           gap: 16px;
         }
         .stamp {
-          font-size: 64px;
+          /* about 290 px wide at 360, so the tilted stamp stays inside the 16 px margins */
+          font-size: clamp(40px, 13vw, 64px);
+          padding: 4px 14px;
           border-width: 4px;
         }
         h1 {

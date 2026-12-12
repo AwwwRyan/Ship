@@ -270,7 +270,7 @@ Decisions made in the design doc where the earlier docs were silent:
 
 | Decision | Why |
 |---|---|
-| `npm run dev` preloads `scripts/dev-watchdog.mjs` into every node process it starts (`NODE_OPTIONS --import`, `SHIP_DEV_PID`); each exits within a second once dev.mjs is gone. dev.mjs also stops its children on SIGINT, SIGTERM, SIGHUP, SIGBREAK, an uncaught error and any child exiting | A killed process runs no handlers. On Linux and macOS its children (and `node --watch`'s inner API) kept 3001 and 5173: reproduced in a Linux container, gone with the watchdog. On Windows, libuv's job object already ends the tree when node is killed |
+| `npm run dev` preloads `scripts/dev-watchdog.mjs` into every node process it starts (`NODE_OPTIONS --import`, `SHIP_DEV_PID`); each exits within a second once dev.mjs is gone. dev.mjs also stops its children on SIGINT, SIGTERM, SIGHUP, SIGBREAK, an uncaught error, any child exiting, and its own parent (the shell npm starts) dying | A killed process runs no handlers. On Linux and macOS its children (and `node --watch`'s inner API) kept 3001 and 5173: reproduced in a Linux container, gone with the watchdog. On Windows, libuv's job object already ends the tree when node is killed. Stopping the npm layer above dev.mjs (as a tool or task manager does) left dev.mjs and the ports alive until it watched its parent too |
 | Screenshots are written only by `npm run screenshots`: a second Playwright project (`screenshots`) over the same tests; `npm run test:e2e` runs project `e2e`, which keeps the per-width layout checks and writes nothing | A normal test run must not change files in `docs/screenshots/`. Overrides M5's "screenshots are taken inside the tests" for `test:e2e` |
 
 ## Milestone 8 (2026-12-11)
