@@ -45,7 +45,7 @@ const TYPES: Record<string, string> = {
   '.pdf': 'application/pdf',
 };
 
-const DEPARTED = join(import.meta.dirname, '../../departed/index.html');
+const DEPARTED_DIR = join(import.meta.dirname, '../../departed');
 
 async function fileAt(base: string, rel: string): Promise<string | null> {
   const path = join(base, rel);
@@ -77,18 +77,23 @@ export function devSites(app: FastifyInstance, config: Config) {
     reply.headers(SITE_HEADERS);
     if (req.method !== 'GET' && req.method !== 'HEAD') return reply.code(405).send();
 
-    const site = join(config.sitesDir, label);
-    const exists = isValidLabel(label) && (await stat(site).then((s) => s.isDirectory(), () => false));
-    if (!exists) return sendFile(reply, DEPARTED, 404);
-
     let path: string;
     try {
       path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     } catch {
       return reply.code(400).send();
     }
+    // Caddy's handle_errors 404: the departed page's fonts with 200, every other path the page with 404.
+    const departed = async () => {
+      const asset = path.startsWith('/_departed/') ? await fileAt(DEPARTED_DIR, `.${path}`) : null;
+      return asset ? sendFile(reply, asset) : sendFile(reply, join(DEPARTED_DIR, 'index.html'), 404);
+    };
+
+    const site = join(config.sitesDir, label);
+    const exists = isValidLabel(label) && (await stat(site).then((s) => s.isDirectory(), () => false));
+    if (!exists) return departed();
     // try_files {path} {path}/ /index.html
     const file = (await fileAt(site, `.${path}`)) ?? (await fileAt(site, 'index.html'));
-    return file ? sendFile(reply, file) : sendFile(reply, DEPARTED, 404);
+    return file ? sendFile(reply, file) : departed();
   });
 }

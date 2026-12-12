@@ -43,7 +43,8 @@ function statusText(d: PublicDeployment | null, waiting?: 'memory'): string {
     case 'publishing':
       return 'Publishing';
     case 'live':
-      return 'Live';
+      // A failed redeploy leaves the old version live (section 4.1).
+      return d.error ? `Live · redeploy failed${d.error.step ? ` at ${d.error.step}` : ''}` : 'Live';
     case 'failed':
       return d.error?.step ? `Failed at ${d.error.step}` : 'Failed';
     case 'departed':
@@ -68,7 +69,7 @@ export function BuildLog({
   const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(true);
   const running = !!deployment && IN_PROGRESS.has(deployment.status);
-  const failedStep = deployment?.status === 'failed' ? (deployment.error?.step ?? null) : null;
+  const failedStep = deployment?.status === 'failed' || deployment?.status === 'live' ? (deployment.error?.step ?? null) : null;
   const stepStart = running && deployment?.step ? lines.find((l) => l.step === deployment.step)?.at : undefined;
 
   // Follow new lines while the reader is at the bottom.

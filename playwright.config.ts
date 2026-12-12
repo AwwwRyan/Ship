@@ -28,7 +28,8 @@ export default defineConfig({
   projects: [{ name: 'e2e' }, { name: 'screenshots' }],
   webServer: {
     command: 'node scripts/dev.mjs',
-    url: 'http://localhost:5173',
+    // Through Vite's proxy, so it waits for the API as well (it answers 500 until 3001 listens).
+    url: 'http://localhost:5173/api/status',
     reuseExistingServer: false,
     timeout: 180_000,
     stdout: 'ignore',
@@ -38,6 +39,8 @@ export default defineConfig({
       // The API's boot empties BUILDS_DIR, so e2e builds get a sibling of the dev one.
       BUILDS_DIR: `${process.env.BUILDS_DIR ?? '.data/builds'}-e2e`,
       DEV_SERVE_SITES: 'true',
+      // A real departure in seconds, not up to 5 minutes (M8).
+      EXPIRY_INTERVAL_MS: '5000',
     },
   },
 });

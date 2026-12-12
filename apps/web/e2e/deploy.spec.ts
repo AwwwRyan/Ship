@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import type { LineEvent, PublicDeployment } from '@ship/shared';
+import Database from 'better-sqlite3';
 import { makeZip } from '../../api/src/test/makeZip';
 import { shotPath } from './shots';
 
@@ -23,8 +23,8 @@ function zipOf(name: string) {
   return makeZip(entries);
 }
 
-async function shoot(page: Page, name: string) {
-  for (const width of WIDTHS) {
+async function shoot(page: Page, name: string, milestone = 'm5', widths = WIDTHS) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: width > 700 ? 900 : 844 });
     // Let the landing → build view transition (and any stamp thunk) finish first.
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
@@ -37,7 +37,7 @@ async function shoot(page: Page, name: string) {
         .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
         .toBeLessThan(2);
     }
-    const path = shotPath('m5', `${name}-${width}`);
+    const path = shotPath(milestone, `${name}-${width}`);
     if (path) await page.screenshot({ path, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -56,6 +56,16 @@ async function ship(page: Page, fixture: string, name: string): Promise<string> 
 }
 
 const stamp = (page: Page) => page.locator('.manifest .stamp');
+
+/** One statement on this run's e2e database (the API has it open too; SQLite allows that). */
+function sql(statement: string, ...params: unknown[]) {
+  const db = new Database(join(process.cwd(), '.data/e2e', process.env.SHIP_E2E_RUN!, 'data/ship.db'));
+  try {
+    db.prepare(statement).run(...params);
+  } finally {
+    db.close();
+  }
+}
 
 /** Opens the deployed site, checks the sandbox headers, the content and the badge. */
 async function checkSite(page: Page, id: string, heading: string) {
@@ -165,60 +175,68 @@ test('a failed build marks its step, and Try again returns to the zip form', asy
   await expect(page.getByLabel('Project name')).toHaveValue('nextjs-fixture');
 });
 
-test('a departed shipment shows its stamp and saved log', async ({ page }) => {
-  // Departure is the M8 expiry job; the API responses are stubbed here to show the page.
-  const hour = 3_600_000;
-  const liveAt = Date.now() - 25 * hour;
-  const departed: PublicDeployment = {
-    id: 'dprt',
-    label: 'portfolio-dprt',
-    url: 'http://portfolio-dprt.ship.localhost:3001',
-    sourceType: 'zip',
-    origin: 'portfolio.zip',
-    branch: null,
-    root: '/',
-    framework: 'vite',
-    status: 'departed',
-    step: null,
-    queuePosition: null,
-    error: null,
-    createdAt: liveAt - 60_000,
-    liveAt,
-    expiresAt: liveAt + 24 * hour,
-    endedAt: liveAt + 24 * hour,
-  };
-  const texts: [LineEvent['step'], string][] = [
-    ['fetch', 'Unpacking portfolio.zip'],
-    ['fetch', 'Unpacked 14 files (212 KB)'],
-    ['detect', 'Vite project, building with npm ci and npm run build'],
-    ['install', 'added 31 packages in 9s'],
-    ['build', 'vite v8.4.2 building for production...'],
-    ['build', '✓ 32 modules transformed.'],
-    ['build', '✓ built in 1.41s'],
-    ['validate', '5 files, 188 KB'],
-    ['publish', 'Live at http://portfolio-dprt.ship.localhost:3001'],
-  ];
-  const lines: LineEvent[] = texts.map(([step, text], i) => ({
-    seq: i + 1,
-    at: liveAt - 50_000 + i * 5000,
-    step,
-    text,
-  }));
-  const stream = [
-    ...lines.map((l) => `id: ${l.seq}\nevent: line\ndata: ${JSON.stringify(l)}\n\n`),
-    `event: status\ndata: ${JSON.stringify({ ...departed, serverNow: Date.now() })}\n\n`,
-    `event: done\ndata: {"status":"departed"}\n\n`,
-  ].join('');
-  await page.route('**/api/deployments/dprt/events', (route) =>
-    route.fulfill({ status: 200, contentType: 'text/event-stream', body: stream }),
-  );
-  await page.route('**/api/deployments/dprt', (route) => route.fulfill({ json: departed }));
+test('a site departs for real: the expiry job deletes it, the subdomain says departed (404), /d/:id keeps the log', async ({ page }) => {
+  const id = await ship(page, 'static', 'departing-fixture');
+  await expect(stamp(page)).toHaveText('LIVE', { timeout: 60_000 });
+  const url = (await page.locator('.manifest__visit').getAttribute('href'))!;
 
-  await page.goto('/d/dprt');
+  // Bring its departure a few seconds closer; the e2e API runs the expiry job every 5 s.
+  sql('UPDATE deployments SET expires_at = ? WHERE id = ?', Date.now() + 3000, id);
+
+  const site = await page.context().newPage();
+  await expect
+    .poll(async () => (await site.goto(url))!.status(), { timeout: 30_000, intervals: [1000] })
+    .toBe(404);
+  await expect(site.getByRole('heading', { name: 'This shipment has departed.' })).toBeVisible();
+  // Its fonts load (200), so the page renders in the Manifest type, not a fallback.
+  expect(await site.evaluate(() => document.fonts.check('96px "Saira Stencil One"'))).toBe(true);
+  for (const width of WIDTHS) {
+    await site.setViewportSize({ width, height: width > 700 ? 900 : 844 });
+    const path = shotPath('m8', `departed-site-${width}`);
+    if (path) await site.screenshot({ path });
+  }
+  await site.close();
+
+  await page.goto(`/d/${id}`);
   await expect(stamp(page)).toHaveText('DEPARTED');
-  await expect(page.locator('.log__line')).toHaveCount(lines.length);
   await expect(page.getByText('This shipment has departed.')).toBeVisible();
+  await expect(page.locator('.log__line').first()).toContainText('Unpacking static.zip');
+  await expect(page.locator('.manifest__countdown')).toHaveText(/^Ended /);
   await shoot(page, 'departed');
+});
+
+test('My deployments: the header link, a ticket for each recent shipment, Scuttle only with the token', async ({ page }) => {
+  // A fresh browser holds no tokens from the earlier tests; this one ships its own site.
+  const own = await ship(page, 'static', 'mine-fixture');
+  await expect(stamp(page)).toHaveText('LIVE', { timeout: BUILD_MS });
+  await page.getByRole('link', { name: 'My deployments' }).click();
+  await expect(page).toHaveURL('/mine');
+  await expect(page.getByRole('heading', { name: 'My deployments', level: 1 })).toBeVisible();
+  await expect(page.locator('.mine__limits')).toHaveText(/^\d of 3 live · \d+ builds? left today$/);
+
+  const ticket = (label: RegExp) => page.locator('.ticket').filter({ has: page.getByRole('link', { name: label }) });
+  // Earlier tests in this file: cra and vite live, nextjs failed, the static zips scuttled and departed.
+  await expect(ticket(/^cra-fixture-/).locator('.stamp')).toHaveText(/^(LIVE|FINAL HOUR)$/);
+  await expect(ticket(/^cra-fixture-/).locator('.ticket__value')).toHaveText(/^2[0-3]:\d\d:\d\d$/);
+  await expect(ticket(/^nextjs-fixture-/).locator('.stamp')).toHaveText('FAILED');
+  await expect(ticket(/^departing-fixture-/).locator('.stamp')).toHaveText('DEPARTED');
+  await expect(ticket(/^static-fixture-/).first().locator('.stamp')).toHaveText('SCUTTLED');
+  // Scuttle shows only on live tickets this browser holds the token for.
+  await expect(ticket(/^mine-fixture-/).getByRole('button', { name: /^Scuttle mine-fixture-/ })).toBeVisible();
+  await expect(ticket(/^cra-fixture-/).getByRole('button')).toHaveCount(0);
+  await expect(ticket(/^departing-fixture-/).getByRole('button')).toHaveCount(0);
+  await shoot(page, 'my-deployments', 'm8', [1280, 390]);
+
+  // Scuttle from the ticket: confirm, and it moves to the ended list (frees the slot again).
+  await ticket(/^mine-fixture-/).getByRole('button', { name: /^Scuttle/ }).click();
+  await page.getByRole('button', { name: 'Scuttle it' }).click();
+  await expect(ticket(/^mine-fixture-/).locator('.stamp')).toHaveText('SCUTTLED');
+  expect((await (await page.request.get(`/api/deployments/${own}`)).json()).status).toBe('scuttled');
+
+  // A ticket opens its shipment.
+  await ticket(/^nextjs-fixture-/).getByRole('link').click();
+  await expect(page).toHaveURL(/\/d\/[a-z0-9]{4}$/);
+  await expect(stamp(page)).toHaveText('FAILED');
 });
 
 test('an unknown id shows not found', async ({ page }) => {
@@ -227,6 +245,8 @@ test('an unknown id shows not found', async ({ page }) => {
 });
 
 test('landing: skip link, steady tabs, repo URL check', async ({ page }) => {
+  // The tests before this one used the day's 10 builds; this one checks the form, not the limit.
+  sql('DELETE FROM build_attempts');
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'Repo URL' })).toBeVisible(); // rendered
   const skip = page.getByRole('link', { name: 'Skip to content' });

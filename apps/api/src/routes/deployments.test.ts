@@ -399,6 +399,18 @@ describe('dev site serving', () => {
     }
   });
 
+  it("serves the departed page's fonts with 200, and nothing else from outside its folder", async () => {
+    const font = await site('gone-abcd', '/_departed/saira-stencil-one-latin-400-normal.woff2');
+    expect(font.statusCode).toBe(200);
+    expect(font.headers['content-type']).toBe('font/woff2');
+    expect(font.headers['access-control-allow-origin']).toBe('*');
+    for (const path of ['/_departed/../../api/package.json', '/_departed/%2e%2e/%2e%2e/api/package.json', '/_departed/missing.woff2']) {
+      const res = await site('gone-abcd', path);
+      expect(res.statusCode, path).toBe(404);
+      expect(res.body).toContain('This shipment has departed.');
+    }
+  });
+
   it('never serves files outside the site folder', async () => {
     const { created } = await shipStatic();
     writeFileSync(join(server.config.sitesDir, 'secret.txt'), 'SECRET');

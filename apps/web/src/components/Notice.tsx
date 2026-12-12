@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { ApiRefusal } from '../api';
 import { navigate } from '../router';
+import { Countdown } from './Countdown';
 import './Notice.css';
 
 /** A refusal from the API in its SPEC wording; the live limit links to the person's sites (CUJ 4). */
@@ -14,9 +15,12 @@ export function Notice({ error }: { error: ApiRefusal }) {
     event.preventDefault();
     navigate(`/d/${id}`);
   };
+  // SPEC 5: the full refusal says how long until the next site departs.
+  const nextAt = error.code === 'GLOBAL_CAP' ? error.details?.nextExpiryAt : undefined;
   return (
     <div className="notice" role="alert">
       <p>{error.message}</p>
+      {typeof nextAt === 'number' && <p>Next departure in <Countdown expiresAt={nextAt} />.</p>}
       {sites.length > 0 && (
         <ul className="notice__sites">
           {sites.map((site) => (

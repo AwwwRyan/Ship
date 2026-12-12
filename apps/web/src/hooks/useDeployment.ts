@@ -16,6 +16,8 @@ export interface DeploymentState {
 export interface UseDeployment extends DeploymentState {
   /** Replace the deployment after an action (scuttle) once the stream has closed. */
   update: (deployment: PublicDeployment) => void;
+  /** Open the stream again: a redeploy started after it closed on LIVE. */
+  reconnect: () => void;
 }
 
 const RECONNECT_MS = 3000;
@@ -29,6 +31,7 @@ export function useDeployment(id: string): UseDeployment {
     notFound: false,
     connected: false,
   });
+  const [run, setRun] = useState(0);
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -68,24 +71,31 @@ export function useDeployment(id: string): UseDeployment {
       });
     };
 
-    getDeployment(id)
-      .then((deployment) => {
-        if (stopped) return;
-        setState((s) => ({ ...s, deployment: s.deployment ?? deployment }));
-        open();
-      })
-      .catch((err: unknown) => {
-        if (stopped) return;
-        if (err instanceof ApiRefusal && err.code === 'NOT_FOUND') setState((s) => ({ ...s, notFound: true }));
-        else retry = setTimeout(open, RECONNECT_MS);
-      });
+    // Until the first read succeeds, retry the read itself: the stream can't say "not found".
+    const load = () =>
+      getDeployment(id)
+        .then((deployment) => {
+          if (stopped) return;
+          setState((s) => ({ ...s, deployment: run ? deployment : (s.deployment ?? deployment) }));
+          open();
+        })
+        .catch((err: unknown) => {
+          if (stopped) return;
+          if (err instanceof ApiRefusal && err.code === 'NOT_FOUND') setState((s) => ({ ...s, notFound: true }));
+          else retry = setTimeout(load, RECONNECT_MS);
+        });
+    void load();
 
     return () => {
       stopped = true;
       clearTimeout(retry);
       source?.close();
     };
-  }, [id]);
+  }, [id, run]);
 
-  return { ...state, update: (deployment) => setState((s) => ({ ...s, deployment })) };
+  return {
+    ...state,
+    update: (deployment) => setState((s) => ({ ...s, deployment })),
+    reconnect: () => setRun((n) => n + 1),
+  };
 }

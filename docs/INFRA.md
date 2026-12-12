@@ -217,9 +217,20 @@ ship.aryansrivastava.dev {
     try_files {path} {path}/ /index.html
     file_server
     handle_errors 404 {
+        header X-Robots-Tag "noindex, nofollow"
+        header Content-Security-Policy "sandbox allow-scripts allow-popups"
+        header Access-Control-Allow-Origin "*"
         root * /srv/ship/app/departed
-        try_files {path} /index.html
-        file_server
+        @asset path /_departed/*
+        handle @asset {
+            file_server {
+                status 200
+            }
+        }
+        handle {
+            rewrite * /index.html
+            file_server
+        }
     }
 }
 EOF
@@ -242,8 +253,15 @@ sudo systemctl reload caddy
   deployed site from setting cookies on `aryansrivastava.dev` or posting to
   Ship's API as the visitor. `Access-Control-Allow-Origin: *` lets those
   null-origin pages load their own module scripts and fonts.
-- The departed page's assets live under `/_departed/`, so `try_files`
-  serves them and every other path gets `index.html`, with status 404.
+- The departed page (`apps/departed/`, copied to `/srv/ship/app/departed`)
+  answers every other path of a dead or unknown subdomain with status 404:
+  inside `handle_errors`, `file_server` keeps the error's status. Its fonts
+  live under `/_departed/` and go out with `status 200`, because browsers
+  drop a font that comes back 404. The site headers are set again in the
+  error route so the departed page surely carries them.
+- Check: `curl -sI https://gone-zzzz.ship.aryansrivastava.dev | head -1`
+  → 404, and the same host with
+  `/_departed/saira-stencil-one-latin-400-normal.woff2` → 200.
 - Check the headers on a deployed site:
   `curl -sI https://<label>.ship.aryansrivastava.dev | grep -i -E 'content-security|access-control|x-robots'`.
 - `labels.3` is the `<label>` part of `<label>.ship.aryansrivastava.dev`.

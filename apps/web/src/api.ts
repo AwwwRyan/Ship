@@ -5,7 +5,9 @@ import {
   type CreateDeploymentResponse,
   type ErrorBody,
   type GitHubReposResponse,
+  type MeResponse,
   type PublicDeployment,
+  type StatusResponse,
 } from '@ship/shared';
 
 export class ApiRefusal extends Error {
@@ -54,6 +56,13 @@ export const getDeployment = (id: string) => call<PublicDeployment>(`/api/deploy
 
 export const scuttle = (id: string, token: string) =>
   call<PublicDeployment>(`/api/deployments/${id}`, { method: 'DELETE', headers: { 'x-manage-token': token } });
+
+/** Rebuilds a live repo shipment in place (section 4.1). */
+export const redeploy = (id: string, token: string) =>
+  call<PublicDeployment>(`/api/deployments/${id}/redeploy`, { method: 'POST', headers: { 'x-manage-token': token } });
+
+export const getStatus = () => call<StatusResponse>('/api/status');
+export const getMe = () => call<MeResponse>('/api/me');
 
 /** The connected account's repos; 'signed-out' without a session, 'off' when the server has no OAuth app (404). */
 export async function getGitHubRepos(): Promise<GitHubReposResponse | 'signed-out' | 'off'> {

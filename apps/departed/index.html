@@ -3,13 +3,152 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
     <title>Departed · Ship</title>
+    <!-- Served with 404 on every dead or unknown subdomain (SPEC 8.5); fonts with 200 (INFRA 7).
+         One file and no script: it runs under the sites' CSP sandbox like any deployed page. -->
+    <style>
+      @font-face {
+        font-family: 'Saira Stencil One';
+        src: url('/_departed/saira-stencil-one-latin-400-normal.woff2') format('woff2');
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Big Shoulders Display';
+        font-weight: 900;
+        src: url('/_departed/big-shoulders-display-latin-900-normal.woff2') format('woff2');
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        src: url('/_departed/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Archivo';
+        src: url('/_departed/archivo-latin-400-normal.woff2') format('woff2');
+        font-display: swap;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html {
+        background: #d7d4ce;
+        color: #16161a;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        min-height: 100vh;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        font-family: 'Archivo', 'Helvetica Neue', sans-serif;
+        font-size: 17px;
+        line-height: 1.55;
+      }
+      .bar {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        padding: 12px 48px;
+        border-bottom: 2px solid #16161a;
+      }
+      .wordmark {
+        font-family: 'Saira Stencil One', sans-serif;
+        font-size: 28px;
+        line-height: 1;
+        letter-spacing: 1px;
+      }
+      .domain {
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 12px;
+        color: #4a4945;
+      }
+      main {
+        width: 100%;
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 96px 48px;
+        display: grid;
+        justify-items: start;
+        align-content: center;
+        gap: 24px;
+      }
+      .stamp {
+        display: inline-block;
+        padding: 4px 20px;
+        font-family: 'Saira Stencil One', sans-serif;
+        font-size: 96px;
+        line-height: 1.1;
+        border: 6px solid #16161a;
+        rotate: -5deg;
+        margin-bottom: 24px;
+      }
+      h1 {
+        font-family: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+        font-weight: 900;
+        font-size: 56px;
+        line-height: 0.95;
+        text-transform: uppercase;
+      }
+      a.back {
+        display: inline-flex;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 24px;
+        background: #e8480f;
+        color: #16161a;
+        border: 2px solid #16161a;
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 14px;
+        text-decoration: none;
+        transition:
+          background-color 140ms ease,
+          color 140ms ease;
+      }
+      a.back:active {
+        translate: 0 1px;
+      }
+      a:focus-visible {
+        outline: 3px solid #16161a;
+        outline-offset: 3px;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        a.back:hover {
+          background: #16161a;
+          color: #e8480f;
+        }
+      }
+      @media (max-width: 699px) {
+        .bar {
+          padding: 12px 16px;
+        }
+        main {
+          padding: 64px 16px;
+          gap: 16px;
+        }
+        .stamp {
+          font-size: 64px;
+          border-width: 4px;
+        }
+        h1 {
+          font-size: 40px;
+        }
+      }
+    </style>
   </head>
   <body>
-    <!-- Placeholder; the Manifest-style page comes in M8. -->
-    <p>
-      This shipment has departed. Sites on Ship live for 24 hours.
-      <a href="https://ship.aryansrivastava.dev">ship.aryansrivastava.dev</a>
-    </p>
+    <header class="bar">
+      <span class="wordmark" aria-hidden="true">SHIP</span>
+      <span class="domain">ship.aryansrivastava.dev</span>
+    </header>
+    <main>
+      <span class="stamp" aria-hidden="true">DEPARTED</span>
+      <h1>This shipment has departed.</h1>
+      <p>Sites on Ship live for 24 hours.</p>
+      <a class="back" href="https://ship.aryansrivastava.dev">ship.aryansrivastava.dev</a>
+    </main>
   </body>
 </html>

@@ -56,8 +56,55 @@ test('the demo repo ships from the landing page and is live in under 2 minutes',
   expect(errors).toEqual([]);
   await site.close();
 
+  // M8: Redeploy rebuilds in place: same subdomain, same departure.
+  const before = await (await page.request.get(`/api/deployments/${id}`)).json();
+  await page.getByRole('button', { name: 'Redeploy' }).click();
+  await expect(page.getByText('The current version stays live until the new one is ready.')).toBeVisible();
+  await expect(page.getByText('The current version stays live until the new one is ready.')).toBeHidden({
+    timeout: LIVE_WITHIN_MS,
+  });
+  await expect(page.locator('.manifest .stamp')).toHaveText('LIVE');
+  const after = await (await page.request.get(`/api/deployments/${id}`)).json();
+  expect(after.status).toBe('live');
+  expect(after.error).toBeNull();
+  expect(after.label).toBe(before.label);
+  expect(after.expiresAt).toBe(before.expiresAt);
+  await expect(page.locator('.manifest__visit')).toHaveAttribute('href', url!);
+
   // Frees the slot for the M5 tests that follow (3 live sites per person).
   await page.getByRole('button', { name: 'Scuttle' }).click();
   await page.getByRole('button', { name: 'Scuttle it' }).click();
   await expect(page.locator('.manifest .stamp')).toHaveText('SCUTTLED');
+});
+
+test('Try again on a failed repo build ships the same source as a new deployment', async ({ page }) => {
+  const online =
+    !process.env.SHIP_E2E_OFFLINE &&
+    (await fetch('https://api.github.com/', { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
+      () => true,
+      () => false,
+    ));
+  test.skip(!online, 'GitHub is not reachable (offline)');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /More options/ }).click();
+  await page.getByLabel('Root folder').fill('missing');
+  await page.getByRole('button', { name: 'Ship it' }).click();
+  await page.waitForURL(/\/d\/[a-z0-9]{4}$/);
+  const first = new URL(page.url()).pathname.slice(3);
+  await expect(page.locator('.manifest .stamp')).toHaveText('FAILED', { timeout: LIVE_WITHIN_MS });
+  await expect(page.locator('.manifest__reason')).toHaveText("There's no /missing folder in this repo.");
+
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.waitForURL((u) => /^\/d\/[a-z0-9]{4}$/.test(u.pathname) && u.pathname.slice(3) !== first);
+  await expect(page.locator('.manifest .stamp')).toHaveText('FAILED', { timeout: LIVE_WITHIN_MS });
+  const [a, b] = await Promise.all(
+    [first, new URL(page.url()).pathname.slice(3)].map(async (id) =>
+      (await page.request.get(`/api/deployments/${id}`)).json(),
+    ),
+  );
+  expect(b.sourceType).toBe(a.sourceType);
+  expect(b.origin).toBe(a.origin);
+  expect(b.root).toBe(a.root);
+  expect(b.branch).toBe(a.branch);
 });

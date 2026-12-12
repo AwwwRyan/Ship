@@ -7,13 +7,17 @@ import {
   LIVE_SITES_PER_PERSON,
   OUTPUT_MAX_FILES,
   SITE_LIFETIME_MS,
+  QUEUE_WAITING_MAX,
   SOURCE_MAX_FILES,
+  message,
   type StatusResponse,
 } from '@ship/shared';
+import { ApiRefusal, getStatus } from '../api';
 import { Countdown } from '../components/Countdown';
 import { GitHubPicker, type GitHubSubmit } from '../components/GitHubPicker';
 import { Header, SHIP_REPO_URL } from '../components/Header';
 import { ManifestLabel } from '../components/ManifestLabel';
+import { Notice } from '../components/Notice';
 import { RepoForm, type RepoSubmit } from '../components/RepoForm';
 import {
   panelId,
@@ -77,21 +81,28 @@ const STEPS: [string, ReactNode, boolean, string][] = [
   ],
 ];
 
-function useShippedCount() {
-  const [count, setCount] = useState<number | null>(null);
+function useStatus() {
+  const [status, setStatus] = useState<StatusResponse | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/status')
-      .then((res) => (res.ok ? (res.json() as Promise<StatusResponse>) : null))
-      .then((status) => {
-        if (!cancelled && status) setCount(status.totalShipped);
-      })
-      .catch(() => {}); // No count is better than a wrong one.
+    getStatus().then(
+      (next) => !cancelled && setStatus(next),
+      () => {}, // No count or notice is better than a wrong one.
+    );
     return () => {
       cancelled = true;
     };
   }, []);
-  return count;
+  return status;
+}
+
+/** Said before anyone presses Ship it: paused, full or busy, in the refusal's own words. */
+function stateNotice(status: StatusResponse | null): ApiRefusal | null {
+  if (!status) return null;
+  if (status.paused) return new ApiRefusal('PAUSED', message('PAUSED'));
+  if (status.liveCount >= status.liveCap) return new ApiRefusal('GLOBAL_CAP', message('GLOBAL_CAP'));
+  if (status.queueLength >= QUEUE_WAITING_MAX) return new ApiRefusal('QUEUE_FULL', message('QUEUE_FULL'));
+  return null;
 }
 
 export function Landing({
@@ -114,7 +125,9 @@ export function Landing({
   useEffect(() => {
     if (githubReturn) history.replaceState(null, '', '/');
   }, [githubReturn]);
-  const shipped = useShippedCount();
+  const status = useStatus();
+  const shipped = status?.totalShipped ?? null;
+  const notice = stateNotice(status);
   // +999 so the first second reads 23:59:59, not 23:59:58.
   const [exampleExpires] = useState(() => Date.now() + EXAMPLE_MS + 999);
 
@@ -138,6 +151,7 @@ export function Landing({
             </p>
 
             <div className="hero__form">
+              {notice && <Notice error={notice} />}
               <SourceTabs value={source} onChange={setSource} />
               {/* All panels share one grid cell, so switching tabs never moves the page. */}
               <div className="hero__panels">

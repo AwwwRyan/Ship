@@ -58,6 +58,10 @@
   transition: border-color var(--t-color) ease;
 }
 
+.header__nav a[aria-current='page'] {
+  border-bottom-color: var(--ink);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .header__nav a:hover {
     border-bottom-color: var(--ink);

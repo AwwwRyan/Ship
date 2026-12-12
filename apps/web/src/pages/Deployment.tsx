@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { FINAL_HOUR_MS, QUEUE_WAIT_PER_POSITION_MS, type Framework, type PublicDeployment } from '@ship/shared';
-import { scuttle } from '../api';
+import { ApiRefusal, redeploy, scuttle } from '../api';
 import { BuildLog } from '../components/BuildLog';
 import { ConfirmScuttle } from '../components/ConfirmScuttle';
 import { Countdown } from '../components/Countdown';
 import { goHome, Header } from '../components/Header';
 import { ManifestLabel } from '../components/ManifestLabel';
+import { Notice } from '../components/Notice';
 import { useDeployment } from '../hooks/useDeployment';
 import { getToken } from '../tokens';
 import './Deployment.css';
 
-const CARGO: Record<Framework, string> = {
+export const CARGO: Record<Framework, string> = {
   static: 'Plain static',
   vite: 'Vite',
   cra: 'Create React App',
@@ -31,8 +32,17 @@ function useNow(everyMs: number) {
   return now;
 }
 
-export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: string) => void }) {
-  const { deployment: d, lines, clockOffset, notFound, update } = useDeployment(id);
+export function Deployment({
+  id,
+  onRetryZip,
+  onRetryRepo,
+}: {
+  id: string;
+  onRetryZip: (name: string) => void;
+  /** Ships the same repo, branch and root folder again as a new deployment (CUJ 3). */
+  onRetryRepo: (deployment: PublicDeployment) => Promise<void>;
+}) {
+  const { deployment: d, lines, clockOffset, notFound, update, reconnect } = useDeployment(id);
   const now = useNow(30_000);
   const [confirming, setConfirming] = useState(false);
   const token = getToken(id);
@@ -44,7 +54,9 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
   if (notFound) return <Missing />;
 
   const running = !!d && IN_PROGRESS.has(d.status);
-  const finalHour = d?.status === 'live' && !!d.expiresAt && d.expiresAt - (now + clockOffset) < FINAL_HOUR_MS;
+  // Live and served: also while a redeploy builds, since the old version stays up (section 4.1).
+  const serving = !!d && d.liveAt !== null && d.endedAt === null;
+  const finalHour = serving && !!d.expiresAt && d.expiresAt - (now + clockOffset) < FINAL_HOUR_MS;
 
   return (
     <>
@@ -75,7 +87,7 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
                 finalHour={finalHour}
                 active={running}
                 departs={
-                  d.status === 'live' && d.expiresAt ? (
+                  serving && d.expiresAt ? (
                     <Countdown expiresAt={d.expiresAt} clockOffset={clockOffset} />
                   ) : (d.status === 'departed' || d.status === 'scuttled') && d.endedAt ? (
                     <span className="manifest__pending">Ended {ENDED.format(d.endedAt)}</span>
@@ -88,9 +100,14 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
               >
                 <Actions
                   deployment={d}
-                  canScuttle={!!token}
+                  token={token}
                   onScuttle={() => setConfirming(true)}
+                  onRedeployed={(next) => {
+                    update(next);
+                    reconnect();
+                  }}
                   onRetryZip={onRetryZip}
+                  onRetryRepo={onRetryRepo}
                 />
               </ManifestLabel>
             ) : (
@@ -118,15 +135,75 @@ export function Deployment({ id, onRetryZip }: { id: string; onRetryZip: (name: 
 
 function Actions({
   deployment: d,
-  canScuttle,
+  token,
   onScuttle,
+  onRedeployed,
   onRetryZip,
+  onRetryRepo,
 }: {
   deployment: PublicDeployment & { waiting?: 'memory' };
-  canScuttle: boolean;
+  /** This browser's manage token: Scuttle and Redeploy only show with it (SPEC 10). */
+  token: string | null;
   onScuttle: () => void;
+  onRedeployed: (deployment: PublicDeployment) => void;
   onRetryZip: (name: string) => void;
+  onRetryRepo: (deployment: PublicDeployment) => Promise<void>;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<ApiRefusal | null>(null);
+  /** Runs an action once at a time; a refusal shows under the buttons in its SPEC wording. */
+  const act = (action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setRefusal(null);
+    action()
+      .catch((err: unknown) => setRefusal(err instanceof ApiRefusal ? err : new ApiRefusal('NETWORK', String(err))))
+      .finally(() => setBusy(false));
+  };
+  const notice = refusal && <Notice error={refusal} />;
+  // A redeploy builds while the old version keeps serving (section 4.1).
+  const serving = d.liveAt !== null && d.endedAt === null;
+  const canRedeploy = !!token && d.sourceType !== 'zip';
+
+  const liveActions = (
+    <>
+      <CopyUrl url={d.url} />
+      <div className="manifest__buttons">
+        <a className="manifest__visit" href={d.url} target="_blank" rel="noopener">
+          Visit site
+        </a>
+        {d.status === 'live' && canRedeploy && (
+          <button
+            className="manifest__scuttle"
+            type="button"
+            aria-disabled={busy || undefined}
+            onClick={() => act(async () => onRedeployed(await redeploy(d.id, token!)))}
+          >
+            {busy ? 'Redeploying' : 'Redeploy'}
+          </button>
+        )}
+        {token && (
+          <button className="manifest__scuttle" type="button" onClick={onScuttle}>
+            Scuttle
+          </button>
+        )}
+      </div>
+    </>
+  );
+
+  if (serving && d.status !== 'live')
+    return (
+      <div className="manifest__actions">
+        <p className="manifest__note">
+          {d.status === 'queued' && d.queuePosition
+            ? `Redeploy starts in about ${(d.queuePosition * QUEUE_WAIT_PER_POSITION_MS) / 60_000} minutes. `
+            : 'Redeploying. '}
+          The current version stays live until the new one is ready.
+        </p>
+        {liveActions}
+      </div>
+    );
+
   switch (d.status) {
     case 'queued':
       return (
@@ -141,17 +218,13 @@ function Actions({
     case 'live':
       return (
         <div className="manifest__actions">
-          <CopyUrl url={d.url} />
-          <div className="manifest__buttons">
-            <a className="manifest__visit" href={d.url} target="_blank" rel="noopener">
-              Visit site
-            </a>
-            {canScuttle && (
-              <button className="manifest__scuttle" type="button" onClick={onScuttle}>
-                Scuttle
-              </button>
-            )}
-          </div>
+          {d.error && (
+            <p className="manifest__reason">
+              Last redeploy failed{d.error.step ? ` at ${d.error.step}` : ''}. {d.error.message} This version is still live.
+            </p>
+          )}
+          {liveActions}
+          {notice}
           <p className="manifest__note">
             Sites run in a sandbox. If yours shows a blank page, it may need cookies or local storage.
           </p>
@@ -161,18 +234,23 @@ function Actions({
       return (
         <div className="manifest__actions">
           <p className="manifest__reason">{d.error?.message ?? 'The build failed.'}</p>
-          {d.sourceType === 'zip' && (
-            <div className="manifest__buttons">
-              <button
-                className="manifest__visit"
-                type="button"
-                // The label is <project>-<id>; the zip itself was deleted and must be picked again.
-                onClick={() => onRetryZip(d.label.slice(0, -(d.id.length + 1)))}
-              >
-                Try again
-              </button>
-            </div>
-          )}
+          <div className="manifest__buttons">
+            <button
+              className="manifest__visit"
+              type="button"
+              aria-disabled={busy || undefined}
+              onClick={() =>
+                d.sourceType === 'zip'
+                  ? // The label is <project>-<id>; the zip itself was deleted and must be picked again.
+                    onRetryZip(d.label.slice(0, -(d.id.length + 1)))
+                  : // The same repo, branch and root folder, shipped again as a new deployment (CUJ 3).
+                    act(() => onRetryRepo(d))
+              }
+            >
+              {busy ? 'Shipping' : 'Try again'}
+            </button>
+          </div>
+          {notice}
         </div>
       );
     case 'departed':

@@ -1,0 +1,80 @@
+/* My deployments: console ground under the slim yard bar, like /d/:id (frame E without its sidebar). */
+.mine {
+  background: var(--console);
+  color: var(--console-text);
+  min-height: calc(100vh - 62px);
+}
+
+.mine__inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--s-8) var(--gutter) var(--s-16);
+  display: grid;
+  gap: var(--s-8);
+}
+
+.mine__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-6);
+}
+
+.mine__title {
+  font-size: var(--text-h2);
+  line-height: 0.95;
+  color: var(--console-text);
+}
+
+.mine__limits {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-sm);
+  color: var(--console-muted);
+}
+
+.mine__section {
+  margin-bottom: var(--s-3);
+  font-size: var(--text-caps);
+  color: var(--console-muted);
+}
+
+.mine section + section {
+  margin-top: var(--s-4);
+}
+
+.mine__grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--s-4);
+}
+
+.mine__grid > li {
+  display: grid;
+}
+
+.mine__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-4);
+  max-width: 560px;
+  color: var(--console-body);
+}
+
+.mine :focus-visible {
+  outline-color: var(--console-text);
+}
+
+@media (max-width: 699px) {
+  .mine__inner {
+    padding-top: var(--s-6);
+    gap: var(--s-6);
+  }
+  .mine__title {
+    font-size: 36px;
+  }
+  .mine__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

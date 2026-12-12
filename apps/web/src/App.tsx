@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import type { PublicDeployment } from '@ship/shared';
 import { deployRepo, uploadZip } from './api';
 import type { GitHubSubmit } from './components/GitHubPicker';
 import type { RepoSubmit } from './components/RepoForm';
 import type { ZipSubmit } from './components/ZipForm';
 import { Deployment, Missing } from './pages/Deployment';
 import { Landing } from './pages/Landing';
+import { Mine } from './pages/Mine';
 import { matchRoute, navigate, usePathname } from './router';
 import { saveToken } from './tokens';
 
@@ -52,6 +54,20 @@ export function App() {
     shipped(await uploadZip(name, file));
   }
 
+  /** Try again on a failed repo build: the same source again, as a new deployment (CUJ 3). */
+  async function retryRepo(d: PublicDeployment) {
+    // The demo stores no branch; sending none keeps it the demo (front of the queue, no lookup).
+    const branch = d.branch ?? undefined;
+    const root = d.root === '/' ? undefined : d.root;
+    shipped(
+      await deployRepo(
+        d.sourceType === 'github'
+          ? { type: 'github', repo: d.origin.split('/')[1]!, branch, root }
+          : { type: 'repo', url: `github.com/${d.origin}`, branch, root },
+      ),
+    );
+  }
+
   return (
     <>
       <a className="skip-link" href="#main">
@@ -67,7 +83,10 @@ export function App() {
             setRetryZipName(name);
             navigate('/');
           }}
+          onRetryRepo={retryRepo}
         />
+      ) : route.name === 'mine' ? (
+        <Mine />
       ) : (
         <Missing />
       )}
