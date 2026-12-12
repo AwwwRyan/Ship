@@ -62,7 +62,9 @@ export const redeploy = (id: string, token: string) =>
   call<PublicDeployment>(`/api/deployments/${id}/redeploy`, { method: 'POST', headers: { 'x-manage-token': token } });
 
 export const getStatus = () => call<StatusResponse>('/api/status');
-export const getMe = () => call<MeResponse>('/api/me');
+// Callers that mount together (the header and My deployments) share one request.
+let meInFlight: Promise<MeResponse> | null = null;
+export const getMe = () => (meInFlight ??= call<MeResponse>('/api/me').finally(() => (meInFlight = null)));
 
 /** The connected account's repos; 'signed-out' without a session, 'off' when the server has no OAuth app (404). */
 export async function getGitHubRepos(): Promise<GitHubReposResponse | 'signed-out' | 'off'> {
