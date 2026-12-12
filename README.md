@@ -7,6 +7,10 @@ deletes it a day later.
 
 **Live:** https://ship.aryansrivastava.dev
 
+![The landing page: the "Load it. Ship it. Gone by tomorrow." headline, the repo form pre-filled with the demo repo, and an example shipping manifest](docs/screenshots/m9/landing-1280.png)
+
+![The build view mid-build: the live build log on the left, the shipping manifest with its stamp on the right](docs/screenshots/m9/building-1280.png)
+
 ```
 https://<project>-<id>.ship.aryansrivastava.dev
 ```

@@ -5,7 +5,10 @@ import { test } from '@playwright/test';
 
 const DOCS = join(import.meta.dirname, '../../../docs/screenshots');
 
+// A run writes every screenshot into the current milestone's folder; older folders stay as history.
+const MILESTONE = 'm9';
+
 /** Where to write `<milestone>/<name>.png`, or undefined in a normal test run. */
-export function shotPath(milestone: string, name: string): string | undefined {
-  return test.info().project.name === 'screenshots' ? join(DOCS, milestone, `${name}.png`) : undefined;
+export function shotPath(name: string): string | undefined {
+  return test.info().project.name === 'screenshots' ? join(DOCS, MILESTONE, `${name}.png`) : undefined;
 }

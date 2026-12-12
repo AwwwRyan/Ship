@@ -2,7 +2,6 @@
   padding: var(--s-3) var(--s-4);
   background: var(--label);
   border: var(--rule);
-  border-left-width: 8px;
   font-family: var(--font-mono);
   font-size: var(--text-mono-sm);
   line-height: 1.6;

@@ -23,7 +23,7 @@ function zipOf(name: string) {
   return makeZip(entries);
 }
 
-async function shoot(page: Page, name: string, milestone = 'm5', widths = WIDTHS) {
+async function shoot(page: Page, name: string, widths = WIDTHS) {
   for (const width of widths) {
     await page.setViewportSize({ width, height: width > 700 ? 900 : 844 });
     // Let the landing → build view transition (and any stamp thunk) finish first.
@@ -37,7 +37,7 @@ async function shoot(page: Page, name: string, milestone = 'm5', widths = WIDTHS
         .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
         .toBeLessThan(2);
     }
-    const path = shotPath(milestone, `${name}-${width}`);
+    const path = shotPath(`${name}-${width}`);
     if (path) await page.screenshot({ path, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -192,7 +192,7 @@ test('a site departs for real: the expiry job deletes it, the subdomain says dep
   expect(await site.evaluate(() => document.fonts.check('96px "Saira Stencil One"'))).toBe(true);
   for (const width of WIDTHS) {
     await site.setViewportSize({ width, height: width > 700 ? 900 : 844 });
-    const path = shotPath('m8', `departed-site-${width}`);
+    const path = shotPath(`departed-site-${width}`);
     if (path) await site.screenshot({ path });
   }
   await site.close();
@@ -225,7 +225,7 @@ test('My deployments: the header link, a ticket for each recent shipment, Scuttl
   await expect(ticket(/^mine-fixture-/).getByRole('button', { name: /^Scuttle mine-fixture-/ })).toBeVisible();
   await expect(ticket(/^cra-fixture-/).getByRole('button')).toHaveCount(0);
   await expect(ticket(/^departing-fixture-/).getByRole('button')).toHaveCount(0);
-  await shoot(page, 'my-deployments', 'm8', [1280, 390]);
+  await shoot(page, 'my-deployments', [1280, 390]);
 
   // Scuttle from the ticket: confirm, and it moves to the ended list (frees the slot again).
   await ticket(/^mine-fixture-/).getByRole('button', { name: /^Scuttle/ }).click();

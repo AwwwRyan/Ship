@@ -323,3 +323,11 @@ Decisions made in the design doc where the earlier docs were silent:
 | The skip link uses the house ink focus ring | Its signal ring sat on concrete at about 2.6:1, under the 3:1 a focus indicator needs (DESIGN 3 already lists signal on concrete as failing) |
 | README.md at the repo root: what Ship is, a Mermaid architecture diagram, the pipeline, the security model, the shared-domain trade-off and the Public Suffix List, local setup | M9; GitHub renders Mermaid, so the diagram stays text |
 | Memory, measured on Windows (Docker Desktop), production build of the API run with plain `node`: idle 66–75 MB working set; during the CRA fixture's build the API peaked at 73 MB, 96 MB with its docker CLI children, and the build container at 260 MB (`docker stats`) of its 512 MB. All under ARCHITECTURE 8 (API ≤ 120 MB, `MemoryMax=200M`) | M9's memory check. A Windows working set isn't a Linux RSS, so M10 repeats it on the server with the `ship-api` cgroup's `memory.peak` (design doc, Non-Functional Requirements) |
+
+## After M9 (2026-12-12)
+
+| Decision | Why |
+|---|---|
+| Notices keep a full 2 px ink border, without the 8 px left edge | A one-sided accent (Impeccable's ban list); Aryan's call after the M9 audit. The landing's tag line above the hero stays as frame A has it |
+| `npm run screenshots` writes every image into the current milestone's folder (`MILESTONE` in `apps/web/e2e/shots.ts`, now `m9`); earlier folders stay as they were | Each test named its own folder (m5, m6, m8), so a run never produced one complete set |
+| The README opens with the landing and the build view mid-build, both at 1280, from `docs/screenshots/m9/` | A recruiter sees the product before reading about it |

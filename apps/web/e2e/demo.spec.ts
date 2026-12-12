@@ -50,7 +50,7 @@ test('the demo repo ships from the landing page and is live in under 2 minutes',
     // not where a stitched full-page capture would paint it.
     const height = await site.evaluate(() => document.documentElement.scrollHeight);
     await site.setViewportSize({ width, height });
-    const path = shotPath('m6', `demo-site-${width}`);
+    const path = shotPath(`demo-site-${width}`);
     if (path) await site.screenshot({ path });
   }
   expect(errors).toEqual([]);
