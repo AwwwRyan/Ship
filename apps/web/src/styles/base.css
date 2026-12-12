@@ -88,9 +88,9 @@ main:focus {
   translate: 0 calc(-100% - var(--s-4));
 }
 
+/* The house ink ring: signal on concrete is about 2.7:1, under the 3:1 a focus ring needs. */
 .skip-link:focus-visible {
   translate: 0 0;
-  outline-color: var(--signal);
 }
 
 /* Landing → build view (DESIGN 7): the header morphs into the slim bar, the example label into

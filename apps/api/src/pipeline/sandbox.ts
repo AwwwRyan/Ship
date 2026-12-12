@@ -47,7 +47,9 @@ export function dockerRunArgs(id: string, step: ContainerStep, o: SandboxOptions
   const name = containerName(id);
   // src comes from config + id; a comma or quote would break --mount's CSV fields.
   if (!isAbsolute(o.src) || /[,"]/.test(o.src)) throw new Error(`invalid mount source: ${o.src}`);
-  if (!Number.isInteger(o.uid) || !Number.isInteger(o.gid)) throw new Error('BUILD_UID and BUILD_GID must be integers');
+  // 0 would run strangers' builds as root inside the container.
+  if (!(Number.isInteger(o.uid) && o.uid > 0 && Number.isInteger(o.gid) && o.gid > 0))
+    throw new Error('BUILD_UID and BUILD_GID must be integers above 0');
   return [
     'run', '--rm', '--name', name, '--pull', 'never',
     '--network', step === 'install' ? 'bridge' : 'none',
@@ -65,10 +67,13 @@ export function dockerRunArgs(id: string, step: ContainerStep, o: SandboxOptions
   ];
 }
 
-/** Runs the docker CLI to completion; stdout collected (small outputs only). */
+/**
+ * Runs a short docker CLI command to completion; stdout collected (small outputs only). Killed
+ * after 30 s (code null), so a wedged daemon can't hold the build slot forever.
+ */
 function docker(args: string[]): Promise<{ code: number | null; stdout: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 });
     let stdout = '';
     child.stdout.on('data', (d: Buffer) => (stdout += d.toString()));
     child.on('error', reject);
@@ -82,8 +87,8 @@ export async function removeContainer(id: string): Promise<void> {
 }
 
 /**
- * Runs one container. On abort the docker CLI child is killed and the container removed
- * before this resolves, so nothing outlives the step. Returns the exit code (null if killed).
+ * Runs one container. On abort the container is removed (and the CLI with it) before this
+ * resolves, so nothing outlives the step. Returns the exit code (null if killed).
  */
 export async function runContainer(
   id: string,
@@ -95,15 +100,28 @@ export async function runContainer(
   const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', out.stdout);
   child.stderr.on('data', out.stderr);
-  const kill = () => child.kill();
-  signal.addEventListener('abort', kill, { once: true });
+  let closed = false;
+  // Killing the CLI first could beat the daemon's create, leaving a container nobody removes.
+  // Removing the container ends a `--rm` CLI instead; retry until it does, then kill it anyway.
+  const kill = async () => {
+    for (let i = 0; i < 20 && !closed; i++) {
+      await removeContainer(id);
+      if (!closed) await new Promise((r) => setTimeout(r, 500));
+    }
+    if (!closed) child.kill();
+  };
+  const onAbort = () => void kill();
+  signal.addEventListener('abort', onAbort, { once: true });
   try {
     return await new Promise<number | null>((resolve, reject) => {
       child.on('error', reject);
-      child.on('close', resolve);
+      child.on('close', (code) => {
+        closed = true;
+        resolve(code);
+      });
     });
   } finally {
-    signal.removeEventListener('abort', kill);
+    signal.removeEventListener('abort', onAbort);
     if (signal.aborted) await removeContainer(id);
   }
 }

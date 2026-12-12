@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BUILD_TIMEOUT_MS, type CreateDeploymentResponse, type PublicDeployment } from '@ship/shared';
 import { makeZip } from '../test/makeZip.js';
+import { endDeployment } from './expire.js';
 import { APP_ORIGIN, FIXTURES, fixtureEntries, multipart, testServer } from '../test/server.js';
 
 const envFile = join(FIXTURES, '..', '.env');
@@ -132,6 +133,17 @@ describe.skipIf(!!reason)('build sandbox (M4 done-when)', () => {
     const d = await settle(id);
     expect(d.error?.code).toBe('TIMEOUT');
     expect(Date.now() - start).toBeLessThan(BUILD_TIMEOUT_MS + 30_000);
+    noLeftovers(id);
+  }, 7 * MIN);
+
+  it('a scuttle stops a running build at once, not at the deadline', async () => {
+    const id = await ship('infinite-loop');
+    while ((await get(id)).status !== 'building') await new Promise((r) => setTimeout(r, 1000));
+    const start = Date.now();
+    expect(await endDeployment(server.app.ship, id, 'scuttled')).toBe(true);
+    const d = await settle(id);
+    expect(d.status).toBe('scuttled');
+    expect(Date.now() - start).toBeLessThan(60_000);
     noLeftovers(id);
   }, 7 * MIN);
 

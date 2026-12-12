@@ -40,11 +40,13 @@ export class LogBus {
    * A sink for raw process output: splits it into lines with a bounded buffer, so output
    * without newlines can't grow memory. Call the returned `end` when the stream closes.
    */
-  lines(id: string, step: Step) {
+  lines(id: string, step: Step, map: (line: string) => string = (line) => line) {
     const decoder = new StringDecoder('utf8');
     let buffer = '';
     let overflow = false;
     const push = (text: string) => {
+      // Past the cap every line is dropped anyway; don't split a flood of newlines to find that out.
+      if ((this.counts.get(id) ?? 0) > LOG_MAX_LINES) return;
       const parts = text.split('\n');
       parts.forEach((part, i) => {
         if (!overflow) {
@@ -52,7 +54,7 @@ export class LogBus {
           overflow = buffer.length >= RAW_LINE_MAX;
         }
         if (i < parts.length - 1) {
-          this.write(id, step, buffer);
+          this.write(id, step, map(buffer));
           buffer = '';
           overflow = false;
         }
@@ -62,7 +64,7 @@ export class LogBus {
       write: (chunk: Buffer | string) => push(typeof chunk === 'string' ? chunk : decoder.write(chunk)),
       end: () => {
         push(decoder.end());
-        if (buffer) this.write(id, step, buffer);
+        if (buffer) this.write(id, step, map(buffer));
         buffer = '';
       },
     };

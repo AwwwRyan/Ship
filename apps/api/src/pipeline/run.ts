@@ -39,6 +39,15 @@ const kb = (bytes: number) => `${Math.ceil(bytes / 1024)} KB`;
  * A row that has been live is a redeploy (section 4.1): the old site keeps serving until the new
  * one replaces it, the expiry doesn't move, and a failure returns the row to live.
  */
+// The running build's deadline, so a scuttle can stop its container now instead of at the deadline.
+const running = new Map<string, AbortController>();
+const ENDED = Symbol('ended');
+
+/** Stops `id`'s build if it is running; its run then ends as cancelled. */
+export function stopBuild(id: string) {
+  running.get(id)?.abort(ENDED);
+}
+
 export async function runDeployment(ctx: RunContext, id: string, lowMemory = false): Promise<void> {
   const { db, config, logbus } = ctx;
   const read = () =>
@@ -64,12 +73,14 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
   // One 5-minute deadline from leaving the queue; container steps take its signal.
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), BUILD_TIMEOUT_MS);
+  running.set(id, deadline);
 
   const container = async (name: ContainerStep, extra: { outDir?: 'dist' | 'build' } = {}) => {
     if (deadline.signal.aborted) throw new ApiError('TIMEOUT');
     containers = true;
     const stdout = logbus.lines(id, step);
-    const stderr = logbus.lines(id, step);
+    // The docker CLI's own errors carry host paths and daemon details; the build's stderr stays.
+    const stderr = logbus.lines(id, step, (line) => (line.startsWith('docker: ') ? "The container couldn't start." : line));
     const long = name === 'install' || name === 'build';
     if (long) log(name === 'install' ? 'npm ci --ignore-scripts' : 'npm run build · network none');
     const beat = long ? logbus.heartbeat(id, step, name === 'install' ? 'installing' : 'building') : null;
@@ -195,6 +206,11 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     log(`Live at ${ctx.siteUrl(row.label)}`);
     logbus.changed(); // after the last line: streams close on LIVE
   } catch (err) {
+    if (deadline.signal.reason === ENDED) {
+      outcome = 'cancelled';
+      log('The shipment ended; the build was stopped');
+      return;
+    }
     // The deadline aborts a download mid-stream as a plain AbortError.
     const error =
       err instanceof ApiError ? err : deadline.signal.aborted ? new ApiError('TIMEOUT') : new ApiError('BUILD_FAILED', { step });
@@ -218,6 +234,7 @@ export async function runDeployment(ctx: RunContext, id: string, lowMemory = fal
     logbus.changed();
   } finally {
     clearTimeout(timer);
+    running.delete(id);
     // The build container's files belong to BUILD_UID; empty them as that user first.
     if (containers) await cleanupContainer(id, sandbox);
     await rm(work, { recursive: true, force: true }).catch((err: unknown) => ctx.log.error({ err, id }, 'cleanup failed'));

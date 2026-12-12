@@ -59,14 +59,17 @@ describe('loadConfig', () => {
       BASE_DOMAIN: 'ship.example.dev',
       BUILD_MIN_AVAILABLE_MB: '600',
       APP_ORIGIN: 'https://ship.example.dev',
-      IP_HASH_SECRET: 'a',
-      SESSION_SECRET: 'b',
-      ADMIN_TOKEN: 'c',
+      IP_HASH_SECRET: 'a'.repeat(32),
+      SESSION_SECRET: 'b'.repeat(32),
+      ADMIN_TOKEN: 'c'.repeat(32),
       GITHUB_TOKEN: 'd',
     };
     expect(loadConfig(env).sitesDomain).toBe('ship.example.dev');
     expect(() => loadConfig({ ...env, DEV_SERVE_SITES: 'true' })).toThrow(
       'DEV_SERVE_SITES',
+    );
+    expect(() => loadConfig({ ...env, SESSION_SECRET: 'short', ADMIN_TOKEN: 'x'.repeat(31) })).toThrow(
+      'Secrets need 32+ characters: SESSION_SECRET, ADMIN_TOKEN',
     );
   });
 });

@@ -44,10 +44,10 @@ export interface ServerOptions {
 
 export function buildServer(config: Config, opts: ServerOptions = {}) {
   const app = Fastify({
-    // Method and URL only: raw client IPs never reach the logs (D10).
+    // Method and path only: raw client IPs (D10) and query strings (OAuth codes) never reach the logs.
     logger: (opts.logger ?? true) && {
       serializers: {
-        req: (req: FastifyRequest) => ({ method: req.method, url: req.url }),
+        req: (req: FastifyRequest) => ({ method: req.method, url: req.url.split('?')[0] }),
       },
     },
     trustProxy: config.production ? '127.0.0.1' : false,

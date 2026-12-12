@@ -40,5 +40,7 @@ describe('dockerRunArgs', () => {
     expect(() => dockerRunArgs('abcd', 'build', { ...o, src: 'builds/abcd/src' })).toThrow(/mount source/);
     expect(() => dockerRunArgs('abcd', 'build', { ...o, src: `${src},readonly=false` })).toThrow(/mount source/);
     expect(() => dockerRunArgs('abcd', 'release', o)).toThrow(/outDir/);
+    expect(() => dockerRunArgs('abcd', 'build', { ...o, uid: 0 })).toThrow(/above 0/);
+    expect(() => dockerRunArgs('abcd', 'build', { ...o, gid: 0 })).toThrow(/above 0/);
   });
 });

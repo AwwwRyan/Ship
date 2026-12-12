@@ -213,6 +213,7 @@ ship.aryansrivastava.dev {
     header X-Robots-Tag "noindex, nofollow"
     header Content-Security-Policy "sandbox allow-scripts allow-popups"
     header Access-Control-Allow-Origin "*"
+    header X-Content-Type-Options nosniff
     root * /srv/ship/sites/{http.request.host.labels.3}
     try_files {path} {path}/ /index.html
     file_server
@@ -220,6 +221,7 @@ ship.aryansrivastava.dev {
         header X-Robots-Tag "noindex, nofollow"
         header Content-Security-Policy "sandbox allow-scripts allow-popups"
         header Access-Control-Allow-Origin "*"
+        header X-Content-Type-Options nosniff
         root * /srv/ship/app/departed
         @asset path /_departed/*
         handle @asset {
@@ -275,7 +277,9 @@ sudo systemctl reload caddy
 
 Secrets: `/srv/ship/api/.env` (owner `ship`, mode 600) with every var from
 ARCHITECTURE section 4 (production values; `NODE_ENV=production`;
-`BUILD_UID=10001`, `BUILD_GID=10001`; `BUILD_MIN_AVAILABLE_MB=400` (M4
+`BUILD_UID=10001`, `BUILD_GID=10001`; `IP_HASH_SECRET`, `SESSION_SECRET` and
+`ADMIN_TOKEN` each from `openssl rand -hex 32`, since the API refuses to start with
+one under 32 characters; `BUILD_MIN_AVAILABLE_MB=400` (M4
 starting value, confirmed in section 11); `DEV_SERVE_SITES` unset).
 
 `/etc/systemd/system/ship-api.service`:

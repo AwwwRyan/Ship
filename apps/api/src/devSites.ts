@@ -12,6 +12,7 @@ export const SITE_HEADERS = {
   'x-robots-tag': 'noindex, nofollow',
   'content-security-policy': 'sandbox allow-scripts allow-popups',
   'access-control-allow-origin': '*',
+  'x-content-type-options': 'nosniff',
 };
 
 // Content types for the SPEC 13 allowlist; nothing else is ever published.

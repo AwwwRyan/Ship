@@ -330,7 +330,7 @@ tarball in memory (stream everything), keep the SSE fan-out simple.
   requests whose Host is `<label>.ship.localhost:3001`. Chrome and Edge
   resolve `*.localhost` to 127.0.0.1 without any DNS setup. It sends the
   same site headers as production (`X-Robots-Tag`, the CSP sandbox,
-  `Access-Control-Allow-Origin: *`). Never enabled in production; Caddy
+  `Access-Control-Allow-Origin: *`, `nosniff`). Never enabled in production; Caddy
   does this there.
 - `BUILDS_DIR` lives in the WSL2 filesystem, not on NTFS. Through an NTFS
   bind mount the CRA fixture's `npm ci` took 380–431 s (over the 5-minute

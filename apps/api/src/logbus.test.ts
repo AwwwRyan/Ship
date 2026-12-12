@@ -51,6 +51,21 @@ describe('LogBus', () => {
     expect(stored().map((l) => l.line)).toEqual(['añ', 'bc', '', 'tail']);
   });
 
+  it('maps each line of a sink, so docker CLI errors can be replaced', () => {
+    const sink = bus.lines('a', 'build', (l) => (l.startsWith('docker: ') ? 'hidden' : l));
+    sink.write('npm ERR! x\ndocker: Error response from daemon: /srv/ship/builds\n');
+    sink.end();
+    expect(stored().map((l) => l.line)).toEqual(['npm ERR! x', 'hidden']);
+  });
+
+  it('a sink drops output past the cap without splitting it', () => {
+    for (let i = 0; i <= LOG_MAX_LINES; i++) bus.write('a', 'build', `line ${i}`);
+    const sink = bus.lines('a', 'build');
+    sink.write('\n'.repeat(100_000));
+    sink.end();
+    expect(stored()).toHaveLength(LOG_MAX_LINES + 1);
+  });
+
   it('stores one truncation line after 2,000 lines and drops the rest', () => {
     for (let i = 0; i < LOG_MAX_LINES + 50; i++) bus.write('a', 'build', `line ${i}`);
     const lines = stored();

@@ -16,6 +16,9 @@ const REQUIRED_IN_PRODUCTION = [
   'GITHUB_TOKEN',
 ] as const;
 
+const SECRETS = ['IP_HASH_SECRET', 'SESSION_SECRET', 'ADMIN_TOKEN'] as const;
+const SECRET_MIN_LENGTH = 32;
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const production = env.NODE_ENV === 'production';
 
@@ -25,6 +28,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       throw new Error(`Missing required env vars: ${missing.join(', ')}`);
     if (env.DEV_SERVE_SITES)
       throw new Error('DEV_SERVE_SITES must be unset in production');
+    const short = SECRETS.filter((name) => env[name]!.length < SECRET_MIN_LENGTH);
+    if (short.length)
+      throw new Error(`Secrets need ${SECRET_MIN_LENGTH}+ characters: ${short.join(', ')}`);
   }
 
   // In production every required var is set (checked above), so the dev default never applies.

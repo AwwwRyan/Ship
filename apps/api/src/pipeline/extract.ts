@@ -65,15 +65,21 @@ async function eachEntry(
   }
 }
 
+/** Every entry in a zip's central directory, folders included; files alone stop at SOURCE_MAX_FILES. */
+export const ZIP_MAX_ENTRIES = SOURCE_MAX_FILES * 4;
+
 /**
  * Reads the central directory only: entry rules, at most 500 files and 50 MB declared.
  * Returns the single top-level folder to strip (SPEC 3.3), or ''.
  */
 export async function precheckZip(file: string): Promise<{ prefix: string }> {
+  let entries = 0;
   let files = 0;
   let bytes = 0;
   let top: string | null | undefined; // undefined: none seen yet; null: more than one
   await eachEntry(file, (entry) => {
+    // Folders count here, so a 10 MB zip of 200k empty folders can't cost 200k mkdirs.
+    if (++entries > ZIP_MAX_ENTRIES) throw new ApiError('TOO_MANY_FILES');
     const first = entry.fileName.split('/')[0]!;
     const nested = entry.fileName.includes('/');
     if (!nested) top = null;
@@ -89,11 +95,13 @@ export async function precheckZip(file: string): Promise<{ prefix: string }> {
 
 /** Extracts into `dest`, counting files and the bytes actually written; `removed` lists the skipped config files. */
 export async function extractZip(file: string, dest: string, prefix: string) {
+  let entries = 0;
   let files = 0;
   let bytes = 0;
   const removed: string[] = [];
   await mkdir(dest, { recursive: true });
   await eachEntry(file, async (entry, zip) => {
+    if (++entries > ZIP_MAX_ENTRIES) throw new ApiError('TOO_MANY_FILES');
     const rel = entry.fileName.slice(prefix.length);
     if (!entry.fileName.startsWith(prefix) || !rel) return;
     const target = join(dest, rel);

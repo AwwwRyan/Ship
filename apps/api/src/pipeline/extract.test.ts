@@ -57,6 +57,7 @@ describe('extraction fixtures that must be refused', () => {
     ['node_modules at the root', [{ name: 'node_modules/x/index.js', data: 'x' }], 'NODE_MODULES'],
     ['node_modules nested', [{ name: 'site/a/node_modules/', }], 'NODE_MODULES'],
     ['501 files', files(501), 'TOO_MANY_FILES'],
+    ['2,001 entries, folders included', Array.from({ length: 2001 }, (_, i) => ({ name: `d${i}/` })), 'TOO_MANY_FILES'],
     ['51 MB declared', [{ name: 'big.bin', data: 'x', declaredSize: 51 * MB }], 'ZIP_INVALID'],
   ];
 

@@ -6,6 +6,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from '../db.js';
 import { ID_PATTERN } from '../names.js';
 import type { Ship } from '../server.js';
+import { stopBuild } from './run.js';
 import { cleanupContainer, removeLeftoverContainers } from './sandbox.js';
 
 /** Temp folders (`.incoming-*`, `.old-*`, build folders) older than this are left over from a crash. */
@@ -82,8 +83,8 @@ export async function reconcileSites(db: Db, sitesDir: string) {
 
 /**
  * Ends a deployment as `scuttled` (owner or admin) or `departed` (expiry): the slot frees at once.
- * A queued job leaves the queue and its attempt is cancelled; a running one sees ended_at at
- * publish and discards its build. Returns false when it had already ended.
+ * A queued job leaves the queue and its attempt is cancelled; a running one is stopped (its
+ * container killed) and ends as cancelled. Returns false when it had already ended.
  */
 export async function endDeployment(ship: Ship, id: string, status: 'scuttled' | 'departed', now = Date.now()): Promise<boolean> {
   const { db, config } = ship;
@@ -93,6 +94,7 @@ export async function endDeployment(ship: Ship, id: string, status: 'scuttled' |
   if (!row) return false;
   const ended = db.prepare('UPDATE deployments SET status = ?, ended_at = ? WHERE id = ? AND ended_at IS NULL').run(status, now, id).changes;
   if (!ended) return false;
+  stopBuild(id);
   if (ship.queue.remove(id)) {
     db.prepare(`UPDATE build_attempts SET finished_at = ?, outcome = 'cancelled' WHERE deployment_id = ? AND finished_at IS NULL`).run(now, id);
     await rm(join(config.buildsDir, id), { recursive: true, force: true });
