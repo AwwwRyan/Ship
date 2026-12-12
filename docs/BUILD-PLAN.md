@@ -132,13 +132,13 @@ passed. Screenshots in `docs/screenshots/m8/`.
 
 ## M9: Hardening
 
-- [ ] security-guidance findings all closed.
-- [ ] Abuse pass: rate limits, oversized and malicious inputs, label tricks
+- [x] security-guidance findings all closed.
+- [x] Abuse pass: rate limits, oversized and malicious inputs, label tricks
       (unicode, `--`, 63+ chars), path checks.
-- [ ] Accessibility pass (contrast, focus, screen reader on the log status).
-- [ ] Final Impeccable / Unslop audit of every screen; Playwright screenshots.
-- [ ] Memory check: API idle and during a build stays under its budget.
-- [ ] README for the repo (what it is, how it works, architecture diagram,
+- [x] Accessibility pass (contrast, focus, screen reader on the log status).
+- [x] Final Impeccable / Unslop audit of every screen; Playwright screenshots.
+- [x] Memory check: API idle and during a build stays under its budget.
+- [x] README for the repo (what it is, how it works, architecture diagram,
       link to the live app). Unslop pass on it.
 
 **Done when:** all of the above, and Aryan signs off.
