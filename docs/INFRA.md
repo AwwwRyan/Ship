@@ -180,8 +180,8 @@ systemctl is-active caddy
 ```
 
 From now on upgrade Caddy with `sudo caddy upgrade` (keeps the plugin), not
-apt. Holding the package also stops automatic security updates for Caddy:
-check for releases now and then.
+apt. Holding the package also stops automatic security updates for Caddy,
+so it's part of the monthly maintenance (section 13).
 
 ## 7. Caddyfile: add Ship's blocks
 
@@ -397,3 +397,20 @@ curl -X POST -H "$H" https://ship.aryansrivastava.dev/api/admin/resume
 curl -H "$H" https://ship.aryansrivastava.dev/api/admin/deployments
 curl -X DELETE -H "$H" https://ship.aryansrivastava.dev/api/admin/deployments/<id>
 ```
+
+## 13. Monthly maintenance
+
+Exact commands: runbook step 19. Check the portfolio (`curl -sI
+https://aryansrivastava.dev` → 200) after each part.
+
+- **Caddy:** `sudo caddy upgrade` (keeps the Cloudflare plugin; the apt
+  package is held), check the plugin and the Caddyfile, restart.
+- **Docker:** pause Ship's queue and wait for any build to end (the upgrade
+  restarts the daemon), then
+  `sudo apt-get update && sudo apt-get install --only-upgrade docker-ce docker-ce-cli containerd.io`.
+  Check the metadata rule came back, resume.
+- **Build image:** only through a code change: a new pinned digest in the
+  code, tested locally, pulled by digest and deployed (section 9). Never a
+  hand `docker pull` of a newer tag.
+- **Once:** delete the Lightsail snapshot `pre-ship-2026-12-13` after Ship
+  has run cleanly for a week.

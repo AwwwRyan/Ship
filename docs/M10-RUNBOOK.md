@@ -344,21 +344,28 @@ version it is. Pinned version and checksum from nodejs.org (2026-12-13):
 ```bash
 cd /tmp
 curl -fsSLO https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz
+curl -fsSLO https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
+grep ' node-v24.24.0-linux-x64.tar.xz$' SHASUMS256.txt
+grep ' node-v24.24.0-linux-x64.tar.xz$' SHASUMS256.txt | sha256sum -c
 echo "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node-v24.24.0-linux-x64.tar.xz" | sha256sum -c
 sudo mkdir -p /opt/ship-node
 sudo tar -xJf node-v24.24.0-linux-x64.tar.xz -C /opt/ship-node --strip-components=1 --no-same-owner
-rm node-v24.24.0-linux-x64.tar.xz
+rm node-v24.24.0-linux-x64.tar.xz SHASUMS256.txt
 /opt/ship-node/bin/node -v
 PATH=/opt/ship-node/bin:$PATH npm -v
 node -v; command -v node
 ```
 
-Expect: `node-v24.24.0-linux-x64.tar.xz: OK`; `v24.24.0`; an npm version
+Expect: the line from nodejs.org's `SHASUMS256.txt` starting
+`e18f625c…dde17` (the pinned value), then `node-v24.24.0-linux-x64.tar.xz:
+OK` twice (against nodejs.org's list, then against the pinned value);
+`v24.24.0`; an npm version
 (11.x); then the **same** `node -v` and path as in step 1 (the portfolio's
 Node, unchanged).
 
 **Paste back:** the output.
-**Stop if:** the checksum line doesn't say `OK`.
+**Stop if:** either check doesn't say `OK`, or the `SHASUMS256.txt` line
+holds a different hash from the pinned one.
 **Rollback:** `sudo rm -rf /opt/ship-node`
 
 ---
@@ -692,7 +699,32 @@ vars` or `Secrets need 32+ characters`, fix `.env` and
 `200`; only `127.0.0.1:3001`; `blocked ECONNREFUSED` or `blocked
 TimeoutError` (never `REACHABLE`); `HTTP 200`.
 
-**Paste back:** the output (the journal lines carry no secrets or IPs).
+**11c. Memory threshold before the first build (D19).** Everything is
+running now: portfolio, Caddy, Docker (idle) and `ship-api`. Take the
+lowest of three readings, 20 s apart:
+
+```bash
+LOW=$(for i in 1 2 3; do awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; [ "$i" -lt 3 ] && sleep 20; done | sort -n | head -1)
+echo "lowest MemAvailable: $LOW MB"
+if [ "$LOW" -lt 450 ]; then T=$(( (LOW - 50) / 50 * 50 )); echo "set threshold to $T"; else T=400; echo "keep 400"; fi
+```
+
+If it says **keep 400**, nothing to do. If it says **set threshold to
+`T`**, apply it the same way as 14c:
+
+```bash
+sudo sed -i "s/^BUILD_MIN_AVAILABLE_MB=.*/BUILD_MIN_AVAILABLE_MB=$T/" /srv/ship/api/.env
+sudo grep '^BUILD_MIN_AVAILABLE_MB=' /srv/ship/api/.env
+sudo systemctl restart ship-api; sleep 5; systemctl is-active ship-api
+pcheck
+```
+
+Expect `BUILD_MIN_AVAILABLE_MB=<T>`, `active`, `HTTP 200`. Stop and paste
+back if `T` comes out under 250: the build container would mostly run
+from swap. Step 14a measures this again and confirms the value.
+
+**Paste back:** the output of 11a–11c (the journal lines carry no secrets
+or IPs).
 **Rollback:**
 ```bash
 sudo systemctl disable --now ship-api
@@ -813,7 +845,8 @@ sudo systemctl restart ship-api; sleep 5; systemctl is-active ship-api
 pcheck
 ```
 
-(Use the value we settle on below in place of `400` if it changes.)
+(Use the value from 11c in place of `400` if 11c changed it, or the value
+we settle on below.)
 
 **Paste back:** all output from 14a–14c and the CRA build's duration.
 
@@ -822,7 +855,7 @@ How we read it (I'll do the maths from what you paste):
 | Measurement | Pass |
 |---|---|
 | Portfolio p95 during the CRA build (`lat 240`) | under 1 s. If not: `--memory-swap 768m` in the code, redeploy (step 17), measure again |
-| Idle `MemAvailable` vs `BUILD_MIN_AVAILABLE_MB` (D19) | idle at least 50 MB above the threshold, or every build waits and then fails LOW_MEMORY. If idle is under 450: threshold = idle − 50, rounded down to a multiple of 50, and repeat 14b |
+| Idle `MemAvailable` vs `BUILD_MIN_AVAILABLE_MB` (D19) | idle at least 50 MB above the threshold set in 11c, or every build waits and then fails LOW_MEMORY. If not: threshold = idle − 50, rounded down to a multiple of 50, and repeat 14b |
 | Lowest `MemAvailable` during the build | above about 100 MB (the kernel and portfolio kept room; swap took the rest) |
 | `ship-api` `memory.peak` | under 160 MB (200 MB limit, 40 MB to spare) |
 | Memory wait | "Waiting for memory" shown, LOW_MEMORY after about 3 minutes |
@@ -939,6 +972,57 @@ Expect five `active`, `HTTP/2 200`, the status JSON, the DROP rule.
 - tick M10 in BUILD-PLAN once the done-when holds: the demo deploys end to
   end (12), the portfolio answered 200 throughout, and a forced expiry shows
   the departed page (15).
+
+---
+
+## 19. Monthly maintenance
+
+Once a month, in a session with the step 0 helpers and `admin` (step 13).
+Run `pcheck` after each part; the rollbacks are the same as in steps 9 and
+17.
+
+**Caddy** (held in apt; `caddy upgrade` keeps the Cloudflare plugin). The
+restart is a 1–3 s blip, so run the watch loop:
+
+```bash
+sudo cp -a "$(command -v caddy)" /usr/bin/caddy.prev
+caddy version
+sudo caddy upgrade
+caddy version
+caddy list-modules | grep dns.providers.cloudflare
+caddy adapt --config /etc/caddy/Caddyfile > /dev/null && echo "Caddyfile OK"
+sudo systemctl restart caddy; systemctl is-active caddy
+pcheck
+```
+
+Expect a newer (or the same) version, `dns.providers.cloudflare`,
+`Caddyfile OK`, `active`, `HTTP 200`. Anything else:
+`sudo cp -a /usr/bin/caddy.prev "$(command -v caddy)"; sudo systemctl restart caddy; pcheck`.
+
+**Docker.** Upgrading restarts the daemon, which kills a running build, so
+pause and wait first (as in step 17):
+
+```bash
+admin POST pause
+sudo docker ps --filter name=ship-build- --format '{{.Names}}'   # wait until empty
+sudo apt-get update && sudo apt-get install --only-upgrade docker-ce docker-ce-cli containerd.io
+systemctl is-active docker docker-block-metadata ship-api
+sudo iptables -L DOCKER-USER -n | grep -c 169.254.169.254
+probe http://169.254.169.254/latest/meta-data/
+admin POST resume
+pcheck
+```
+
+Expect three `active`, `1`, `blocked TimeoutError`, `{"paused":false}`,
+`HTTP 200`.
+
+**Build image.** Never `docker pull` a newer `node` image by hand. A new
+image means a new digest in the code (`apps/api`, INFRA 4, DECISIONS),
+made locally and tested, then pulled by its digest and deployed with step 17.
+
+**Once, a week after go-live:** if Ship has run cleanly for that week,
+delete the Lightsail snapshot `pre-ship-2026-12-13` (Lightsail →
+`portfolio` → Snapshots).
 
 ---
 
