@@ -331,3 +331,17 @@ Decisions made in the design doc where the earlier docs were silent:
 | Notices keep a full 2 px ink border, without the 8 px left edge | A one-sided accent (Impeccable's ban list); Aryan's call after the M9 audit. The landing's tag line above the hero stays as frame A has it |
 | `npm run screenshots` writes every image into the current milestone's folder (`MILESTONE` in `apps/web/e2e/shots.ts`, now `m9`); earlier folders stay as they were | Each test named its own folder (m5, m6, m8), so a run never produced one complete set |
 | The README opens with the landing and the build view mid-build, both at 1280, from `docs/screenshots/m9/` | A recruiter sees the product before reading about it |
+
+## Milestone 10 (2026-12-13)
+
+| Decision | Why |
+|---|---|
+| The step-by-step production setup lives in `docs/M10-RUNBOOK.md` (exact commands, expected output, a portfolio check after each risky step, a rollback per step); INFRA.md keeps the what and why | Aryan runs every server command and pastes output back; one ordered list is easier to follow and check than INFRA's sections |
+| Ship runs on its own Node 24 in `/opt/ship-node` (nodejs.org tarball, SHA-256 checked), never the system `node` | The API needs Node 24 (`engines`, `import.meta.main`); upgrading the system Node could change the portfolio, which the hard rules forbid |
+| Each release is a fresh clone in `/srv/ship/api/releases/<commit>`, built as `ship`; `/srv/ship/api/current` is a symlink to the live one, and the unit runs `current/apps/api` | The API needs the workspace layout (`@ship/shared` link, `migrations/` beside `dist/`) and `better-sqlite3` built for the server. A clean clone answers M9's "build from a clean checkout"; rollback is a symlink flip |
+| Release builds run in a `systemd-run` unit: `MemoryMax=450M` (swap allowed), `CPUQuota=150%`, `Nice=10`, `IOWeight=10` | `npm ci` plus `tsc` and Vite on the 1 GB box must not squeeze the portfolio |
+| The portfolio's OOM priority is set on its running processes with `choom` plus a drop-in, without a restart (overrides INFRA 3's restart) | Same protection with no downtime; the drop-in applies at its next normal start |
+| Caddy proxies to `127.0.0.1:3001`, not `localhost:3001` | The API listens on 127.0.0.1 and trusts `X-Forwarded-For` only from there; `localhost` can resolve to `::1` first |
+| The `BUILDS_DIR` loop mount has `nofail` in fstab and is checked with `findmnt --verify` | A failed mount must never stop the shared server booting |
+| `GITHUB_TOKEN` has no expiry; revoke and replace it if it leaks | Aryan's call; an expiring token would break every repo deploy on the day it lapses |
+| Secrets are typed into their files on the server with `nano`; checks print only names and lengths; the three random secrets are generated into `.env` and never shown; curl reads bearer headers from a process substitution | Secrets never reach the chat, shell history or the process list |

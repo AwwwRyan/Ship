@@ -2,7 +2,9 @@
 
 **Do this last (Milestone 10).** Aryan runs every command; Claude prepares
 and checks them. Nothing here may change the portfolio's service or its
-Caddy blocks.
+Caddy blocks. The exact order, expected output, portfolio checks and
+rollbacks are in `docs/M10-RUNBOOK.md`; this file says what is set up and
+why.
 
 ## 1. What already exists (as of 2026-12-08)
 
@@ -41,28 +43,30 @@ SSH: `ssh aryan@3.25.24.180` (key-only). Browser fallback: Lightsail
    that email alerts for security issues are on. Ship's sites share the
    domain with the portfolio; this is how a Safe Browsing flag would be
    noticed early (design doc R1).
-5. Create the fine-grained `GITHUB_TOKEN` (public repositories, read-only)
-   and write its expiry date here: `GITHUB_TOKEN expires: ____-__-__`.
+5. Create the fine-grained `GITHUB_TOKEN` (public repositories, read-only).
+   `GITHUB_TOKEN expires: no expiry; revoke and replace if it leaks.`
    "Public repositories" only is a security control, not a preference: the
    tarball download sends this token, so a token that can read private repos
    could fetch a repo that turned private after Ship's lookup. Never use a
    classic token or one from `gh auth token`.
-   Renew it before then; an expired token makes every repo deploy fail.
+   A revoked token makes the API retry without one (60 GitHub requests an
+   hour, DECISIONS M6) until the new one is in `/srv/ship/api/.env`.
 
 ## 3. Protect the portfolio and Caddy from the OOM killer
 
 ```bash
+for p in $(cat /sys/fs/cgroup/system.slice/portfolio.service/cgroup.procs); do sudo choom -p "$p" -n -500; done
 sudo mkdir -p /etc/systemd/system/portfolio.service.d
 sudo tee /etc/systemd/system/portfolio.service.d/oom.conf > /dev/null <<'EOF'
 [Service]
 OOMScoreAdjust=-500
 EOF
 sudo systemctl daemon-reload
-sudo systemctl restart portfolio
-systemctl is-active portfolio
+systemctl show portfolio -p OOMScoreAdjust
 ```
 (This only adds a priority setting; it doesn't change how the portfolio runs.
-Expect a few seconds of downtime during the restart.)
+`choom` sets it on the running processes and the drop-in keeps it for the
+next start, so the portfolio is never restarted.)
 
 ## 4. Docker
 
@@ -117,9 +121,9 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now docker-block-metadata
 sudo iptables -L DOCKER-USER -n | grep 169.254.169.254
-# Check: this must time out
-sudo docker run --rm --pull never <build image>@sha256:<digest> \
-  node -e "fetch('http://169.254.169.254/').then(()=>console.log('REACHABLE')).catch(()=>console.log('blocked'))"
+# Check: this must print "blocked" (run it once before the rule too: it should be REACHABLE then)
+sudo docker run --rm --pull never node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 \
+  node -e "fetch('http://169.254.169.254/latest/meta-data/',{signal:AbortSignal.timeout(5000)}).then(()=>console.log('REACHABLE')).catch(()=>console.log('blocked'))"
 ```
 
 ## 5. The `ship` user and folders
@@ -127,7 +131,7 @@ sudo docker run --rm --pull never <build image>@sha256:<digest> \
 ```bash
 sudo useradd --system --create-home --home-dir /srv/ship --shell /usr/sbin/nologin ship
 sudo usermod -aG docker ship
-sudo mkdir -p /srv/ship/app/web /srv/ship/app/departed /srv/ship/api /srv/ship/data /srv/ship/builds /srv/ship/sites
+sudo mkdir -p /srv/ship/app/web /srv/ship/app/departed /srv/ship/api/releases /srv/ship/data /srv/ship/builds /srv/ship/sites
 sudo chown -R ship:ship /srv/ship
 sudo chown ship:caddy /srv/ship/sites /srv/ship/app /srv/ship/app/web /srv/ship/app/departed
 sudo chmod 711 /srv/ship
@@ -142,7 +146,8 @@ id shipbuild   # expect uid=10001 gid=10001 (BUILD_UID / BUILD_GID)
 # BUILDS_DIR on its own 4 GB filesystem, so a runaway build can't fill the root disk
 sudo fallocate -l 4G /srv/ship/builds.img
 sudo mkfs.ext4 -q /srv/ship/builds.img
-echo '/srv/ship/builds.img /srv/ship/builds ext4 loop,nodev,nosuid 0 2' | sudo tee -a /etc/fstab
+echo '/srv/ship/builds.img /srv/ship/builds ext4 loop,nodev,nosuid,nofail 0 2' | sudo tee -a /etc/fstab
+sudo findmnt --verify   # a bad fstab line can stop the server booting; nofail means a failed mount never does
 sudo mount /srv/ship/builds
 sudo chown ship:ship /srv/ship/builds
 sudo chmod 750 /srv/ship/builds
@@ -194,7 +199,7 @@ ship.aryansrivastava.dev {
         max_size 11MB
     }
     handle /api/* {
-        reverse_proxy localhost:3001 {
+        reverse_proxy 127.0.0.1:3001 {
             flush_interval -1
         }
     }
@@ -245,6 +250,8 @@ sudo systemctl reload caddy
   still enforces the 10 MiB zip limit itself; 11 MB (decimal, 11,000,000
   bytes) leaves room for the multipart framing around a 10 MiB
   (10,485,760-byte) zip.
+- `127.0.0.1`, not `localhost`: the API listens on 127.0.0.1 and trusts
+  `X-Forwarded-For` only from there (`trustProxy`).
 - `flush_interval -1` keeps the build log (SSE) streaming instead of buffered.
   `encode` sits only in the static `handle`, so it can't buffer the SSE
   stream. After the first deploy, confirm the log streams line by line.
@@ -275,6 +282,12 @@ sudo systemctl reload caddy
 
 ## 8. The Ship API service
 
+Ship runs on its own Node, `/opt/ship-node` (Node 24 tarball from
+nodejs.org, checked against its SHA-256), never the system `node`, which
+belongs to the portfolio. Code: each release is a clean clone built in
+`/srv/ship/api/releases/<commit>`; `/srv/ship/api/current` points at the
+live one (runbook steps 7, 8 and 17).
+
 Secrets: `/srv/ship/api/.env` (owner `ship`, mode 600) with every var from
 ARCHITECTURE section 4 (production values; `NODE_ENV=production`;
 `BUILD_UID=10001`, `BUILD_GID=10001`; `IP_HASH_SECRET`, `SESSION_SECRET` and
@@ -292,9 +305,9 @@ Requires=docker.service
 [Service]
 User=ship
 Group=ship
-WorkingDirectory=/srv/ship/api
+WorkingDirectory=/srv/ship/api/current/apps/api
 EnvironmentFile=/srv/ship/api/.env
-ExecStart=/usr/bin/node dist/server.js
+ExecStart=/opt/ship-node/bin/node dist/server.js
 Restart=always
 UMask=0027
 MemoryMax=200M
@@ -319,19 +332,11 @@ systemctl status ship-api
 
 ## 9. Deploying a new version of Ship
 
-Build on the server is fine but must not overlap a user build. Pause the
-queue first:
-
-```bash
-curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://ship.aryansrivastava.dev/api/admin/pause
-# pull + build from a clean checkout (old dist folders keep stale files;
-# exact commands filled in at M10), copy:
-#   apps/web/dist        → /srv/ship/app/web
-#   apps/departed        → /srv/ship/app/departed
-#   apps/api build       → /srv/ship/api
-sudo systemctl restart ship-api
-curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://ship.aryansrivastava.dev/api/admin/resume
-```
+Build on the server is fine but must not overlap a user build: pause the
+queue, wait for a running build to end, build a fresh clone as `ship` inside
+a `systemd-run` unit capped at 450 MB and 1.5 CPUs, point `current` at it,
+replace `/srv/ship/app/web` and `/srv/ship/app/departed`, restart
+`ship-api`, resume. Exact commands and rollback: runbook step 17.
 
 **Deploying the portfolio:** pause Ship's queue first too. `next build` and a
 container build at the same time won't fit in 1 GB.

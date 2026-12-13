@@ -9,7 +9,7 @@ Browser
   ▼
 Caddy (already on the server; TLS, routing)
   ├─ ship.aryansrivastava.dev
-  │    ├─ /api/*  → reverse_proxy localhost:3001   (Fastify API, SSE)
+  │    ├─ /api/*  → reverse_proxy 127.0.0.1:3001   (Fastify API, SSE)
   │    └─ /*      → static files of apps/web build  (no Node server)
   └─ *.ship.aryansrivastava.dev
        └─ static files from /srv/ship/sites/<label>/ (no Node involved)
