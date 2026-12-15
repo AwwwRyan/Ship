@@ -102,8 +102,9 @@ export async function publish(opts: {
   const incoming = join(opts.sitesDir, `.incoming-${opts.id}`);
   await rm(incoming, { recursive: true, force: true });
   try {
+    // No chmod on folders: it would clear the setgid inherited from SITES_DIR, and files inside
+    // would get the API's group instead of caddy's (Caddy then 404s). mkdir's mode is enough.
     await mkdir(incoming, { mode: 0o750 });
-    await chmod(incoming, 0o750);
     for (const { rel } of opts.files) {
       const from = join(opts.srcDir, rel);
       const to = join(incoming, rel);
@@ -111,7 +112,6 @@ export async function publish(opts: {
       for (let i = 1; i < parts.length; i++) {
         const sub = join(incoming, ...parts.slice(0, i));
         await mkdir(sub, { recursive: true, mode: 0o750 });
-        await chmod(sub, 0o750);
       }
       if (/\.html?$/i.test(rel)) {
         await writeFile(to, injectBadge(await readFile(from, 'utf8'), opts.badge));

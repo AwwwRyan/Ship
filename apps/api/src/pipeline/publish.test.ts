@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -135,10 +135,11 @@ describe('injectBadge', () => {
 });
 
 describe('publish', () => {
-  async function run(stillWanted: boolean) {
+  async function run(stillWanted: boolean, setgid = false) {
     const src = tree({ 'index.html': '<body>hi</body>', 'about/index.htm': '<p>a', 'css/a.css': 'b{}' });
     const sitesDir = join(root, `sites${n++}`);
     mkdirSync(sitesDir);
+    if (setgid) chmodSync(sitesDir, 0o2750); // production SITES_DIR: group caddy, setgid
     const files = await validateOutput(src, 'static', noLog);
     const ok = await publish({ srcDir: src, files, sitesDir, id: 'ab2c', label: 'site-ab2c', badge: '<b/>', stillWanted: () => stillWanted });
     return { ok, sitesDir, site: join(sitesDir, 'site-ab2c') };
@@ -159,6 +160,12 @@ describe('publish', () => {
     expect(statSync(join(site, 'css')).mode & 0o777).toBe(0o750);
     expect(statSync(join(site, 'css/a.css')).mode & 0o777).toBe(0o640);
     expect(statSync(join(site, 'index.html')).mode & 0o777).toBe(0o640);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the setgid of the sites folder, so files keep its group', async () => {
+    const { site } = await run(true, true);
+    expect(statSync(site).mode & 0o2000).toBe(0o2000);
+    expect(statSync(join(site, 'css')).mode & 0o2000).toBe(0o2000);
   });
 
   it('discards the build when the row was scuttled or expired meanwhile', async () => {
