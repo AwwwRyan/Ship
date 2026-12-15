@@ -31,7 +31,7 @@ either of them.
 - **Gives the site a day:** a live countdown, a small badge on the site, an
   early delete ("scuttle") for whoever shipped it, and a "Departed" page on
   the subdomain afterwards.
-- **Keeps it fair:** 3 live sites and 10 builds a day per person, 25 live
+- **Keeps it fair:** 3 live sites and 10 builds a day per person, 40 live
   sites in total, one build at a time with 5 waiting. The demo repo gets 10
   extra slots and skips the queue limit, so it still works when Ship is busy.
 
@@ -133,6 +133,45 @@ alerts on the domain. The config already keeps `SITES_DOMAIN` separate from
 `BASE_DOMAIN`, so moving sites to their own domain is a DNS and config
 change, not a rewrite.
 
+## Running in production
+
+Ship shares one AWS Lightsail instance (2 vCPU, 1 GB RAM, 2 GB swap) with my
+portfolio, a Next.js site that must never go down. Caddy sits in front of
+both and gets a wildcard certificate for `*.ship.aryansrivastava.dev`
+through the Cloudflare DNS challenge.
+
+What keeps the portfolio safe while strangers' builds run next to it:
+
+- **A memory gate.** A build waits while the server's `MemAvailable` is under
+  400 MB, for at most 3 minutes, then fails with a clear message instead of
+  pushing the portfolio into swap.
+- **OOM priorities.** The portfolio and Caddy are the last processes the
+  kernel kills; the Ship API is among the first.
+- **cgroup limits.** The API runs as its own user with a 200 MB memory
+  limit. Releases of Ship are built with capped memory, CPU and IO.
+- **Network walls for containers.** An iptables rule drops traffic to the
+  cloud metadata endpoint (`169.254.169.254`), and the firewall stops
+  containers reaching the host's services over the Docker bridge (the
+  portfolio on 3000, the API on 3001).
+- **Builds on their own volume.** Build folders live on a 4 GB loop-mounted
+  image, so a runaway build fills that instead of the root disk.
+
+Measured on the live server while a Create React App build ran (install of
+1,286 packages, then a production build, 61 s in all):
+
+| | Idle | During the build |
+|---|---|---|
+| Portfolio response time, p95 | 0.067 s | 0.086 s |
+| Lowest `MemAvailable` | 484 MB | 240 MB |
+| Ship API memory | 54 MB | 100 MB peak |
+
+The rollout followed a written [runbook](docs/M10-RUNBOOK.md): every step
+with its expected output, a rollback, and a check that the portfolio still
+answered 200. It caught one real bug that tests on Windows never could: the
+publish step reset a folder's permissions in a way that cleared its Linux
+setgid bit, so Caddy couldn't read new sites. The fix and a Linux-only test
+are in [DECISIONS](docs/DECISIONS.md).
+
 ## Running it locally
 
 Node 24+, Docker Desktop. On Windows, keep `BUILDS_DIR` inside WSL2
@@ -154,3 +193,4 @@ npm run test:sandbox # real Docker builds of every fixture, about 14 minutes
 - [DECISIONS](docs/DECISIONS.md): what was decided and why
 - [DESIGN](docs/DESIGN.md): the visual identity
 - [INFRA](docs/INFRA.md): the production server
+- [M10 runbook](docs/M10-RUNBOOK.md): the step-by-step production rollout
