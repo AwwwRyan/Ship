@@ -151,3 +151,9 @@ Aryan runs them on the server.
 **Done when:** ship.aryansrivastava.dev deploys the demo repo end to end,
 the portfolio is untouched (`curl -I https://aryansrivastava.dev` → 200
 throughout), and a forced expiry shows the departed page.
+✓ 2026-12-15: done on the production server with `docs/M10-RUNBOOK.md`. The
+demo repo (`ship-demo-f449`) and the CRA fixture deployed end to end; the
+portfolio answered 200 at every step (p95 0.086 s during a CRA build); the
+forced expiry of `site-sbah` gave a 404 with the departed page and a
+DEPARTED `/d/sbah`. Found and fixed in production: publish cleared the sites
+folder's setgid (9b2835f). Measurements in INFRA 11; global cap raised to 40.
