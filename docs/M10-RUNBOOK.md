@@ -390,19 +390,24 @@ sudo -u ship git -C "$REL" checkout --quiet --detach "$SHA"
 sudo -u ship git -C "$REL" log -1 --oneline
 
 memavail
-asship npm ci --no-audit --no-fund
+asship /opt/ship-node/bin/npm ci --ignore-scripts --no-audit --no-fund
 pcheck
-asship npm run build
+asship /opt/ship-node/bin/npm run build
 pcheck; memavail
 ```
 
 Expect: the SHA is the commit you mean to deploy (paste it; I'll check it
 against the repo); the log line matches; `npm ci` ends `added N packages in
 …`; the build prints Vite's `✓ built in …` (the `tsc -b` part prints
-nothing); `HTTP 200` both times. Expect a few minutes on this box. If
-`npm ci` fails inside `better-sqlite3` with `node-gyp` / `gyp ERR!`, paste
-it: there was no prebuilt binary and it needs `build-essential python3`
-(we decide together; that's a new package on the server).
+nothing); `HTTP 200` both times. Expect a few minutes on this box.
+
+`npm` is called by its full path because `systemd-run` looks the command up
+on its own search path, not the `PATH` given with `-E` (on the first run it
+found the system npm, which tried to compile `better-sqlite3`).
+`--ignore-scripts`: no package in the lockfile needs an install script
+(`better-sqlite3` 13 ships `prebuilds/linux-x64.node`; `fsevents` is macOS
+only), so nothing is compiled and the server needs no build tools. The
+`sqlite ok` check below confirms the prebuilt binary loads.
 
 Check the output, then point `current` at it:
 
@@ -928,8 +933,8 @@ SHA=$(git ls-remote https://github.com/AwwwRyan/Ship.git refs/heads/main | cut -
 # asship() from step 8, then:
 sudo -u ship git clone --quiet https://github.com/AwwwRyan/Ship.git "$REL"
 sudo -u ship git -C "$REL" checkout --quiet --detach "$SHA"
-asship npm ci --no-audit --no-fund
-asship npm run build
+asship /opt/ship-node/bin/npm ci --ignore-scripts --no-audit --no-fund
+asship /opt/ship-node/bin/npm run build
 PREV=$(sudo readlink /srv/ship/api/current); echo "previous: $PREV"
 sudo -u ship ln -sfn "releases/${SHA:0:12}" /srv/ship/api/current
 sudo -u ship find /srv/ship/app/web /srv/ship/app/departed -mindepth 1 -delete
