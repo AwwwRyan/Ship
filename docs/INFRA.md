@@ -430,5 +430,10 @@ https://aryansrivastava.dev` → 200) after each part.
 - **Build image:** only through a code change: a new pinned digest in the
   code, tested locally, pulled by digest and deployed (section 9). Never a
   hand `docker pull` of a newer tag.
+- **Reboot** when the login banner says "System restart required": pause
+  the queue and wait for any build to end, `sudo reboot`, then check that
+  the five services are active, the builds loop mount is back (it has
+  `nofail`, so a boot never waits for it), the portfolio and Caddy keep OOM
+  -500, and the metadata rule is in place; resume.
 - **Once:** delete the Lightsail snapshot `pre-ship-2026-12-13` after Ship
   has run cleanly for a week.

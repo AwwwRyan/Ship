@@ -1026,6 +1026,40 @@ Expect three `active`, `1`, `blocked TimeoutError`, `{"paused":false}`,
 image means a new digest in the code (`apps/api`, INFRA 4, DECISIONS),
 made locally and tested, then pulled by its digest and deployed with step 17.
 
+**Reboot** (when the login banner says "System restart required", usually
+after a kernel update). The portfolio is down for about a minute, so pick a
+quiet time:
+
+```bash
+admin POST pause
+sudo docker ps --filter name=ship-build- --format '{{.Names}}'   # wait until empty
+sudo reboot
+```
+
+Reconnect after about a minute, paste the step 0 helpers and `admin` again,
+then:
+
+```bash
+systemctl is-active portfolio caddy docker docker-block-metadata ship-api
+findmnt -n -o SOURCE,TARGET /srv/ship/builds
+for p in $(pgrep -f next-server) $(pgrep -x caddy); do printf '%s ' "$(cat /proc/$p/oom_score_adj)"; done; echo
+sudo iptables -L DOCKER-USER -n | grep -c 169.254.169.254
+probe http://169.254.169.254/latest/meta-data/
+admin POST resume
+pcheck
+```
+
+Expect five `active`, a `/dev/loop…  /srv/ship/builds` line, `-500` for
+every process, `1`, `blocked TimeoutError`, `{"paused":false}`, `HTTP 200`.
+If something is wrong:
+
+- A service isn't `active`:
+  `sudo systemctl start <name>; sudo journalctl -u <name> -b --no-pager | tail -30`.
+- No builds mount (`nofail` let the boot carry on without it):
+  `sudo mount /srv/ship/builds`, then `sudo systemctl restart ship-api`.
+- SSH doesn't come back after 5 minutes: Lightsail → `portfolio` → Connect
+  (browser SSH), or Reboot from the console.
+
 **Once, a week after go-live:** if Ship has run cleanly for that week,
 delete the Lightsail snapshot `pre-ship-2026-12-13` (Lightsail →
 `portfolio` → Snapshots).
