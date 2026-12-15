@@ -389,6 +389,23 @@ Measurements to record here (design doc M10):
 - Then raise the global live-site cap to 40 if memory and disk allow
   (DECISIONS, Q8).
 
+### Measured on 2026-12-15 (runbook step 14)
+
+| Measurement | Value | Pass line |
+|---|---|---|
+| Idle `MemAvailable` (portfolio, Caddy, Docker, ship-api up) | 484–491 MB | at least 50 MB above the threshold |
+| `BUILD_MIN_AVAILABLE_MB` | 400 (unchanged) | |
+| Portfolio idle, 60 samples | median 0.042 s, p95 0.067 s | |
+| Portfolio during a CRA build, 240 samples | median 0.044 s, p95 0.086 s, max 0.198 s | p95 under 1 s |
+| Lowest `MemAvailable` during the CRA build | 240 MB | above about 100 MB |
+| CRA build, fetch to live | 61 s (`npm ci` 37 s, build 18 s) | |
+| `ship-api` memory idle / peak | 54 MB / 100 MB | peak under 160 MB |
+| Memory wait (threshold forced to 100000) | failed LOW_MEMORY after 180 s | about 3 minutes |
+| Container → `169.254.169.254` and `172.17.0.1:3000`/`3001` | blocked (timeout) | blocked |
+
+The build container's own peak (`docker stats`) was not captured: the CRA
+build finished before the reading.
+
 ## 12. Admin API (curl)
 
 ```bash
