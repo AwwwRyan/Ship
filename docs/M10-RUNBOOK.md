@@ -422,7 +422,7 @@ sudo -u ship find /srv/ship/app/web /srv/ship/app/departed -mindepth 1 -delete
 sudo -u ship cp -r "$REL/apps/web/dist/." /srv/ship/app/web/
 sudo -u ship cp -r "$REL/apps/departed/." /srv/ship/app/departed/
 sudo -u caddy test -r /srv/ship/app/web/index.html && sudo -u caddy test -r /srv/ship/app/departed/_departed/saira-stencil-one-latin-400-normal.woff2 && echo "caddy can read"
-du -sh "$REL"; df -h / | tail -1
+sudo du -sh "$REL"; df -h / | tail -1
 ```
 
 Expect: four files listed; `0` test files; `sqlite ok`; `current ->
