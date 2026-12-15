@@ -146,6 +146,7 @@ id shipbuild   # expect uid=10001 gid=10001 (BUILD_UID / BUILD_GID)
 # BUILDS_DIR on its own 4 GB filesystem, so a runaway build can't fill the root disk
 sudo fallocate -l 4G /srv/ship/builds.img
 sudo mkfs.ext4 -q /srv/ship/builds.img
+sudo chmod 600 /srv/ship/builds.img   # the raw image holds build sources; root only
 echo '/srv/ship/builds.img /srv/ship/builds ext4 loop,nodev,nosuid,nofail 0 2' | sudo tee -a /etc/fstab
 sudo findmnt --verify   # a bad fstab line can stop the server booting; nofail means a failed mount never does
 sudo mount /srv/ship/builds

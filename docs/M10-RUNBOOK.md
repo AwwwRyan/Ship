@@ -294,6 +294,7 @@ id ship; id shipbuild
 
 sudo fallocate -l 4G /srv/ship/builds.img
 sudo mkfs.ext4 -q /srv/ship/builds.img
+sudo chmod 600 /srv/ship/builds.img   # the raw image holds build sources; root only
 sudo cp /etc/fstab /etc/fstab.bak-ship
 echo '/srv/ship/builds.img /srv/ship/builds ext4 loop,nodev,nosuid,nofail 0 2' | sudo tee -a /etc/fstab
 sudo findmnt --verify
